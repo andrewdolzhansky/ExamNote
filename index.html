@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ЕГЭ-конспекты — подготовка без ИИ</title>
+  <meta name="description" content="Конспекты для подготовки к ЕГЭ по всем предметам: поиск, сокращение конспекта, темы оформления. Работает офлайн.">
+  <meta name="theme-color" content="#2f5bea">
+  <script>
+    // Применяем тему и размер шрифта до отрисовки, чтобы не было «мигания»
+    try {
+      var t = JSON.parse(localStorage.getItem('ege.theme') || '"auto"');
+      var s = JSON.parse(localStorage.getItem('ege.size') || '100');
+      if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+      document.documentElement.style.fontSize = s + '%';
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <button class="icon-btn burger" id="burger" aria-label="Меню">☰</button>
+    <a class="logo" href="#/"><span class="logo-mark">Е</span><span class="logo-text">ЕГЭ-конспекты</span></a>
+    <div class="search">
+      <input id="q" type="search" placeholder="Поиск по темам, формулам, тексту…  ( / )" autocomplete="off" aria-label="Поиск">
+    </div>
+    <a class="icon-btn" href="#/settings" aria-label="Настройки" title="Настройки">⚙</a>
+  </header>
+  <div class="shell">
+    <aside id="side" aria-label="Навигация"></aside>
+    <main id="view"></main>
+  </div>
+  <div id="backdrop"></div>
+  <noscript><p style="padding:1rem">Для работы приложения нужен включённый JavaScript.</p></noscript>
+
+  <!-- Данные. Новый предмет = новый файл + строка здесь (и в sw.js для офлайна) -->
+  <script src="data/core.js"></script>
+  <script src="data/math-profile.js"></script>
+  <script src="data/math-base.js"></script>
+  <script src="data/russian.js"></script>
+  <script src="data/physics.js"></script>
+  <script src="data/informatics.js"></script>
+  <script src="data/social.js"></script>
+  <script src="data/history.js"></script>
+  <script src="data/biology.js"></script>
+  <script src="data/chemistry.js"></script>
+  <script src="data/geography.js"></script>
+  <script src="data/literature.js"></script>
+  <script src="data/english.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
