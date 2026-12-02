@@ -1,53 +1,70 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ЕГЭ-конспекты — подготовка без ИИ</title>
-  <meta name="description" content="Конспекты для подготовки к ЕГЭ по всем предметам: поиск, сокращение конспекта, темы оформления. Работает офлайн.">
-  <meta name="theme-color" content="#2f5bea">
-  <script>
-    // Применяем тему и размер шрифта до отрисовки, чтобы не было «мигания»
-    try {
-      var t = JSON.parse(localStorage.getItem('ege.theme') || '"auto"');
-      var s = JSON.parse(localStorage.getItem('ege.size') || '100');
-      if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      document.documentElement.dataset.theme = t;
-      document.documentElement.style.fontSize = s + '%';
-    } catch (e) {}
-  </script>
-  <link rel="stylesheet" href="styles.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#F2845C">
+<title>ExamNote — конспекты для подготовки к ЕГЭ</title>
+<meta name="description" content="ExamNote: конспекты по предметам ЕГЭ с формулами, поиском и кнопкой «Сократить».">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+<script>
+try{var s=JSON.parse(localStorage.getItem('examnote.v2')||'{}');
+document.documentElement.setAttribute('data-theme',s.theme||'warm');
+if(s.fs)document.documentElement.style.setProperty('--fs',s.fs+'px');}catch(e){}
+</script>
 </head>
 <body>
-  <header class="top">
-    <button class="icon-btn burger" id="burger" aria-label="Меню">☰</button>
-    <a class="logo" href="#/"><span class="logo-mark">Е</span><span class="logo-text">ЕГЭ-конспекты</span></a>
-    <div class="search">
-      <input id="q" type="search" placeholder="Поиск по темам, формулам, тексту…  ( / )" autocomplete="off" aria-label="Поиск">
-    </div>
-    <a class="icon-btn" href="#/settings" aria-label="Настройки" title="Настройки">⚙</a>
-  </header>
-  <div class="shell">
-    <aside id="side" aria-label="Навигация"></aside>
-    <main id="view"></main>
-  </div>
-  <div id="backdrop"></div>
-  <noscript><p style="padding:1rem">Для работы приложения нужен включённый JavaScript.</p></noscript>
 
-  <!-- Данные. Новый предмет = новый файл + строка здесь (и в sw.js для офлайна) -->
-  <script src="data/core.js"></script>
-  <script src="data/math-profile.js"></script>
-  <script src="data/math-base.js"></script>
-  <script src="data/russian.js"></script>
-  <script src="data/physics.js"></script>
-  <script src="data/informatics.js"></script>
-  <script src="data/social.js"></script>
-  <script src="data/history.js"></script>
-  <script src="data/biology.js"></script>
-  <script src="data/chemistry.js"></script>
-  <script src="data/geography.js"></script>
-  <script src="data/literature.js"></script>
-  <script src="data/english.js"></script>
-  <script src="app.js"></script>
+<div id="splash" role="presentation">
+  <div class="sp-glow"></div>
+  <img class="sp-logo" src="icon.svg" alt="ExamNote" width="132" height="132">
+  <div class="sp-name">ExamNote</div>
+  <div class="sp-sub">Конспекты для подготовки к ЕГЭ</div>
+  <div class="sp-bar"><i></i></div>
+  <div class="sp-tap">коснитесь, чтобы пропустить</div>
+</div>
+
+<header id="top">
+  <button id="back" class="ib" data-act="back" aria-label="Назад" hidden>
+    <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <img class="logo" src="icon.svg" alt="" width="28" height="28">
+  <h1 id="ttl">ExamNote</h1>
+  <button id="thm" class="ib" data-act="hdrtheme" aria-label="Сменить тему">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<nav id="nav" aria-label="Основная навигация">
+  <a href="#/" data-tab="subj">
+    <svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>
+    <span>Предметы</span>
+  </a>
+  <a href="#/search" data-tab="search">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <span>Поиск</span>
+  </a>
+  <a href="#/fav" data-tab="fav">
+    <svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.8l6-.8z"/></svg>
+    <span>Избранное</span>
+  </a>
+  <a href="#/set" data-tab="set">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>
+    <span>Настройки</span>
+  </a>
+</nav>
+
+<div id="toast" role="status"></div>
+
+<script>setTimeout(function(){var s=document.getElementById('splash');if(s)s.classList.add('hide')},4000);</script>
+<script src="data.js"></script>
+<script src="data2.js"></script>
+<script src="data3.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
