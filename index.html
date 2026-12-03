@@ -4,14 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#F2845C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ExamNote">
 <title>ExamNote — конспекты для подготовки к ЕГЭ</title>
-<meta name="description" content="ExamNote: конспекты по предметам ЕГЭ с формулами, поиском и кнопкой «Сократить».">
+<meta name="description" content="ExamNote: конспекты по предметам ЕГЭ с формулами, мини-тестами, поиском и таймером Pomodoro.">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="styles.css">
 <script>
-try{var s=JSON.parse(localStorage.getItem('examnote.v2')||'{}');
+try{var s=JSON.parse(localStorage.getItem('examnote.v3')||localStorage.getItem('examnote.v2')||'{}');
 document.documentElement.setAttribute('data-theme',s.theme||'warm');
 if(s.fs)document.documentElement.style.setProperty('--fs',s.fs+'px');}catch(e){}
 </script>
@@ -33,6 +36,7 @@ if(s.fs)document.documentElement.style.setProperty('--fs',s.fs+'px');}catch(e){}
   </button>
   <img class="logo" src="icon.svg" alt="" width="28" height="28">
   <h1 id="ttl">ExamNote</h1>
+  <button id="tbadge" class="tbadge" data-act="gotimer" hidden aria-label="Открыть таймер"></button>
   <button id="thm" class="ib" data-act="hdrtheme" aria-label="Сменить тему">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
   </button>
@@ -53,6 +57,10 @@ if(s.fs)document.documentElement.style.setProperty('--fs',s.fs+'px');}catch(e){}
     <svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.8l6-.8z"/></svg>
     <span>Избранное</span>
   </a>
+  <a href="#/timer" data-tab="timer">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4.5l3 1.8M9.5 3h5"/></svg>
+    <span>Таймер</span>
+  </a>
   <a href="#/set" data-tab="set">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>
     <span>Настройки</span>
@@ -62,9 +70,16 @@ if(s.fs)document.documentElement.style.setProperty('--fs',s.fs+'px');}catch(e){}
 <div id="toast" role="status"></div>
 
 <script>setTimeout(function(){var s=document.getElementById('splash');if(s)s.classList.add('hide')},4000);</script>
-<script src="data.js"></script>
-<script src="data2.js"></script>
-<script src="data3.js"></script>
+<script src="data-core.js"></script>
+<script src="data-math.js"></script>
+<script src="data-rus.js"></script>
+<script src="data-sci.js"></script>
+<script src="data-bio.js"></script>
+<script src="data-bio2.js"></script>
+<script src="data-bio3.js"></script>
+<script src="data-bio4.js"></script>
+<script src="data-soc.js"></script>
+<script src="data-lang.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

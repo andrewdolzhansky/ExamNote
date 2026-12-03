@@ -34,7 +34,7 @@
     }
     return o.replace(/\^2(?![\d])/g, '²').replace(/\^3(?![\d])/g, '³');
   }
-  const textOf = b => (b.t === 'l' ? b.x.join('; ') : b.x);
+  const textOf = b => (b.t === 'l' ? b.x.join('; ') : b.t === 'x' ? b.x + ': ' + b.steps.join('; ') : b.t === 'q' ? b.q : b.x);
 
   /* ---------- алгоритмическое сокращение ---------- */
   const MARK = /(—|называ|это |равн|если|то есть|всегда|никогда|нельзя|необходим|следует|важно|правил|определ|должн|только|исключ|\d)/i;
@@ -47,11 +47,13 @@
     keep.sort((a, b) => a.i - b.i);
     return keep.map(o => o.s).join(' ');
   }
+  /* Кратко: заголовки, определения, правила, формулы, списки и код. Примеры, разборы, ловушки и вопросы скрываются. */
   const KEEP = { h: 1, d: 1, r: 1, f: 1, l: 1, c: 1 };
   function shorten(blocks) {
     let total = 0, kept = 0;
     const out = [];
     blocks.forEach(b => {
+      if (b.t === 'q') return;
       const n = toPlain(textOf(b)).length;
       total += n;
       if (KEEP[b.t]) { out.push(b); kept += n; }
@@ -64,13 +66,31 @@
   if (typeof document === 'undefined' || !document.getElementById('view')) return;
 
   /* ---------- состояние ---------- */
-  const KEY = 'examnote.v2';
-  const DEF = { theme: 'warm', fs: 17, favs: [], done: [], notes: {}, defShort: false, last: '' };
-  const st = Object.assign({}, DEF);
-  try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* ignore */ }
+  const KEY = 'examnote.v3';
+  const DEF = {
+    theme: 'warm', fs: 17, favs: [], status: {}, notes: {}, defShort: false, last: '', quiz: {},
+    pomo: { focus: 25, short: 5, long: 15, mode: 'focus', running: false, endAt: 0, left: null, today: { d: '', n: 0 }, cycle: 0 }
+  };
+  const st = JSON.parse(JSON.stringify(DEF));
+  try {
+    const v3 = localStorage.getItem(KEY);
+    if (v3) {
+      const o = JSON.parse(v3);
+      Object.assign(st, o);
+      st.pomo = Object.assign({}, DEF.pomo, o.pomo || {});
+    } else {
+      const v2 = localStorage.getItem('examnote.v2');
+      if (v2) {
+        const o = JSON.parse(v2);
+        ['theme', 'fs', 'favs', 'notes', 'defShort', 'last'].forEach(k => { if (o[k] != null) st[k] = o[k]; });
+        (o.done || []).forEach(k => { st.status[k] = 'done'; });
+      }
+    }
+  } catch (e) { /* ignore */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } };
   const $ = (s, r = document) => r.querySelector(s);
   const view = $('#view');
+  const P = st.pomo;
 
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', st.theme);
@@ -85,23 +105,30 @@
   const idx = [], byKey = {};
   EXN.subjects.forEach(s => {
     s._all = [];
-    s.sections.forEach(sec => sec.topics.forEach(t => {
+    s.sections.forEach(sec => { sec._all = []; sec.topics.forEach(t => {
       const o = { key: s.id + '/' + t.id, s, sec, t };
-      o.nb = t.blocks.map(b => { const raw = toPlain(textOf(b) + (b.c ? ' ' + b.c : '')); return { t: b.t, raw, n: norm(raw) }; });
+      o.body = t.blocks.filter(b => b.t !== 'q');
+      o.qs = t.blocks.filter(b => b.t === 'q');
+      o.nb = o.body.map(b => { const raw = toPlain(textOf(b) + (b.c ? ' ' + b.c : '')); return { t: b.t, raw, n: norm(raw) }; });
       o.nt = norm(t.title + ' ' + (t.tags || ''));
       o.all = o.nt + ' ' + o.nb.map(b => b.n).join(' ');
-      idx.push(o); byKey[o.key] = o; s._all.push(o);
-    }));
+      idx.push(o); byKey[o.key] = o; s._all.push(o); sec._all.push(o);
+    }); });
   });
   const subjById = id => EXN.subjects.find(s => s.id === id);
-  const progress = list => { const d = list.filter(o => st.done.includes(o.key)).length; return { d, n: list.length, p: list.length ? Math.round(d / list.length * 100) : 0 }; };
+  const stOf = k => st.status[k] || '';
+  const progress = list => {
+    const d = list.filter(o => stOf(o.key) === 'done').length, r = list.filter(o => stOf(o.key) === 'review').length;
+    return { d, r, n: list.length, p: list.length ? Math.round(d / list.length * 100) : 0 };
+  };
   const toggle = (arr, k) => { const i = arr.indexOf(k); if (i < 0) arr.push(k); else arr.splice(i, 1); };
+  const STL = { '': 'Не начато', review: 'Повторить', done: 'Изучено' };
 
   /* ---------- утилиты ---------- */
   let toastT;
   function toast(m) {
     const t = $('#toast'); t.textContent = m; t.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1400);
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1600);
   }
   function fallbackCopy(t, cb) {
     const a = document.createElement('textarea');
@@ -124,6 +151,7 @@
       case 'r': return `<div class="box rule"><b>Правило</b><span>${fmt(b.x)}</span></div>`;
       case 'e': return `<div class="box ex"><b>Пример</b><span>${fmt(b.x)}</span></div>`;
       case 'w': return `<div class="box err"><b>Частая ошибка</b><span>${fmt(b.x)}</span></div>`;
+      case 'x': return `<div class="box steps"><b>Разбор: ${fmt(b.x)}</b><ol>${b.steps.map(s => `<li>${fmt(s)}</li>`).join('')}</ol></div>`;
       case 'l': return `<ul>${b.x.map(i => `<li>${fmt(i)}</li>`).join('')}</ul>`;
       case 'f': return `<div class="fm"><div class="fx"><span class="ft">${fmt(b.x)}</span>${b.c ? `<small>${fmt(b.c)}</small>` : ''}</div><button class="cp" data-act="copy" data-t="${esc(toPlain(b.x))}" aria-label="Копировать формулу">⧉</button></div>`;
       case 'c': return `<div class="code"><button class="cp" data-act="copy" data-t="${esc(b.x)}" aria-label="Копировать код">⧉</button><pre><code>${esc(b.x)}</code></pre></div>`;
@@ -131,8 +159,32 @@
     return '';
   }
 
+  /* ---------- мини-квиз ---------- */
+  const qa = {};
+  function quizHTML(o) {
+    if (!o.qs.length) return '';
+    const a = qa[o.key] || (qa[o.key] = []);
+    const answered = o.qs.filter((b, i) => a[i] != null).length;
+    let sc = 0; o.qs.forEach((b, i) => { if (a[i] === b.a) sc++; });
+    const best = st.quiz[o.key];
+    let h = `<div class="sec">Проверь себя${best ? ` · лучший результат ${best.s} из ${best.n}` : ''}</div><div class="quiz">`;
+    h += o.qs.map((b, i) => {
+      const ch = a[i], done = ch != null;
+      return `<div class="qq"><div class="qt">${i + 1}. ${fmt(b.q)}</div>` + b.o.map((t, j) => {
+        let c = 'qo'; if (done) c += j === b.a ? ' ok' : j === ch ? ' bad' : ' dim';
+        return `<button class="${c}" data-act="ans" data-k="${o.key}" data-i="${i}" data-o="${j}"${done ? ' disabled' : ''}>${fmt(t)}</button>`;
+      }).join('') + (done ? `<div class="qe ${ch === b.a ? 'g' : 'b'}"><b>${ch === b.a ? 'Верно.' : 'Неверно.'}</b> ${fmt(b.why)}</div>` : '') + '</div>';
+    }).join('');
+    if (answered === o.qs.length) {
+      h += `<div class="qs">Результат: ${sc} из ${o.qs.length}. ${sc === o.qs.length ? 'Отлично! Можно отмечать тему изученной.' : 'Перечитайте разбор и отметьте тему «Повторить».'}
+        <div class="qb">${sc === o.qs.length ? `<button class="tb pri" data-act="status" data-k="${o.key}" data-v="done">✓ Изучено</button>` : `<button class="tb pri" data-act="status" data-k="${o.key}" data-v="review">↻ Повторить</button>`}
+        <button class="tb" data-act="qreset" data-k="${o.key}">Пройти заново</button></div></div>`;
+    }
+    return h + '</div>';
+  }
+
   /* ---------- маршруты ---------- */
-  let shortMode = false, curKey = '', hlTerms = null, lastQ = '', searchMode = 'all';
+  let shortMode = false, curKey = '', hlTerms = null, lastQ = '', searchMode = 'all', cheatMode = 'all';
   function parse() {
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, q] = raw.split('?');
@@ -143,47 +195,70 @@
   function vHome() {
     const all = progress(idx);
     const last = byKey[st.last];
+    const rev = idx.filter(o => stOf(o.key) === 'review');
     return `<div class="fade">
-      <section class="hero"><div><h2>Подготовка к ЕГЭ</h2><p>${EXN.subjects.length} предметов · ${idx.length} тем</p></div>
+      <section class="hero"><div><h2>Подготовка к ЕГЭ</h2><p>${EXN.subjects.length} предметов · ${idx.length} тем · ${idx.reduce((n, o) => n + o.qs.length, 0)} вопросов</p></div>
         <div class="ring" style="--p:${all.p}"><span>${all.p}%</span></div></section>
       ${last ? `<a class="cont" href="#/t/${last.s.id}/${last.t.id}"><div style="flex:1"><small>Продолжить</small><b>${esc(last.t.title)}</b></div><i>›</i></a>` : ''}
+      ${rev.length ? `<a class="cont" href="#/fav"><div style="flex:1"><small>На повторение</small><b>${rev.length} ${rev.length === 1 ? 'тема' : 'тем'} ждут повторения</b></div><i>›</i></a>` : ''}
       <div class="grid">${EXN.subjects.map(s => {
         const pr = progress(s._all);
-        return `<a class="card" style="--h:${s.hue}" href="#/s/${s.id}"><span class="ic">${s.icon}</span><b>${esc(s.name)}</b><small>${pr.n} тем · изучено ${pr.d}</small><i class="bar"><u style="width:${pr.p}%"></u></i></a>`;
+        return `<a class="card" style="--h:${s.hue}" href="#/s/${s.id}"><span class="ic">${s.icon}</span><b>${esc(s.name)}</b><small>${pr.n} тем · изучено ${pr.d}${pr.r ? ' · повторить ' + pr.r : ''}</small><i class="bar"><u style="width:${pr.p}%"></u></i></a>`;
       }).join('')}</div>
       <p class="note">Номера заданий, объёмы и баллы сверяйте со спецификацией ФИПИ (fipi.ru) на текущий год.</p></div>`;
   }
 
   function rowHTML(o, from) {
-    const dn = st.done.includes(o.key), fv = st.favs.includes(o.key);
-    return `<div class="row"><button class="chk ${dn ? 'on' : ''}" data-act="done" data-k="${o.key}" aria-label="Отметить изученным">✓</button>
-      <a href="#/t/${o.s.id}/${o.t.id}${from ? '?f=' + from : ''}">${esc(o.t.title)}${from ? `<small>${esc(o.s.name)} · ${esc(o.sec.name)}</small>` : ''}</a>
+    const s = stOf(o.key), fv = st.favs.includes(o.key), qz = st.quiz[o.key];
+    const sub = [from ? o.s.name + ' · ' + o.sec.name : '', qz ? 'тест ' + qz.s + '/' + qz.n : ''].filter(Boolean).join(' · ');
+    return `<div class="row"><button class="stt s-${s || 'none'}" data-act="cycle" data-k="${o.key}" aria-label="Статус: ${STL[s]}" title="${STL[s]}">${s === 'done' ? '✓' : s === 'review' ? '↻' : ''}</button>
+      <a href="#/t/${o.s.id}/${o.t.id}${from ? '?f=' + from : ''}">${esc(o.t.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</a>
       <button class="st ${fv ? 'on' : ''}" data-act="fav" data-k="${o.key}" aria-label="В избранное">${fv ? '★' : '☆'}</button></div>`;
   }
 
   function vSubject(s, secId) {
     const sec = s.sections.find(x => x.id === secId) || s.sections[0];
-    const pr = progress(s._all);
-    return `<div class="fade"><div class="pagehead"><span class="ic">${s.icon}</span><div><h2>${esc(s.name)}</h2><small>изучено ${pr.d} из ${pr.n}</small></div></div>
-      <div class="chips">${s.sections.map(x => `<button class="chip ${x.id === sec.id ? 'on' : ''}" data-act="sec" data-s="${s.id}" data-sec="${x.id}">${esc(x.name)}</button>`).join('')}</div>
-      <div class="list">${sec.topics.map(t => rowHTML(byKey[s.id + '/' + t.id])).join('')}</div></div>`;
+    const pr = progress(s._all), sp = progress(sec._all);
+    return `<div class="fade"><div class="pagehead"><span class="ic">${s.icon}</span><div style="flex:1"><h2>${esc(s.name)}</h2><small>изучено ${pr.d} из ${pr.n}${pr.r ? ' · повторить ' + pr.r : ''} · ${pr.p}%</small></div></div>
+      <i class="bar big"><u style="width:${pr.p}%"></u></i>
+      <div class="chips">${s.sections.map(x => { const p = progress(x._all); return `<button class="chip ${x.id === sec.id ? 'on' : ''}" data-act="sec" data-s="${s.id}" data-sec="${x.id}">${esc(x.name)} · ${p.d}/${p.n}</button>`; }).join('')}<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a></div>
+      <div class="secmeta">Раздел: изучено ${sp.d} из ${sp.n} (${sp.p}%)</div>
+      <div class="list">${sec._all.map(o => rowHTML(o)).join('')}</div></div>`;
+  }
+
+  function vCheat(s) {
+    const types = { all: null, f: ['f'], r: ['r'], d: ['d'] };
+    const want = types[cheatMode];
+    let total = 0;
+    const body = s.sections.map(sec => {
+      const items = sec._all.map(o => {
+        const bl = o.body.filter(b => (want ? want.includes(b.t) : (b.t === 'f' || b.t === 'r' || b.t === 'd')));
+        total += bl.length;
+        return bl.length ? `<div class="chtopic"><a href="#/t/${s.id}/${o.t.id}?f=c-${s.id}">${esc(o.t.title)}</a>${bl.map(blockHTML).join('')}</div>` : '';
+      }).join('');
+      return items ? `<div class="sec">${esc(sec.name)}</div>${items}` : '';
+    }).join('');
+    return `<div class="fade"><div class="pagehead"><span class="ic">📋</span><div><h2>Шпаргалка: ${esc(s.name)}</h2><small>только формулы, правила и определения · ${total}</small></div></div>
+      <div class="chips">${[['all', 'Всё'], ['f', 'Формулы'], ['r', 'Правила'], ['d', 'Определения']].map(a => `<button class="chip ${cheatMode === a[0] ? 'on' : ''}" data-act="cmode" data-m="${a[0]}">${a[1]}</button>`).join('')}</div>
+      ${body || '<div class="empty">В этом предмете нет блоков выбранного типа.</div>'}</div>`;
   }
 
   function vTopic(o, from) {
     if (curKey !== o.key) { curKey = o.key; shortMode = !!st.defShort; }
     st.last = o.key; save();
-    const blocks = shortMode ? shorten(o.t.blocks) : { blocks: o.t.blocks, pct: 100 };
-    const dn = st.done.includes(o.key), fv = st.favs.includes(o.key);
+    const blocks = shortMode ? shorten(o.body) : { blocks: o.body, pct: 100 };
+    const s = stOf(o.key), fv = st.favs.includes(o.key);
     const list = o.s._all, i = list.indexOf(o);
     const prev = list[i - 1], next = list[i + 1];
     const f = from ? '?f=' + from : '';
     return `<article class="fade"><div class="crumbs">${esc(o.s.name)} › ${esc(o.sec.name)}</div><h1>${esc(o.t.title)}</h1>
       <div class="tools"><button class="tb pri" data-act="short">${shortMode ? '⇱ Полный текст' : '✂ Сократить'}</button>
-        <button class="tb fav ${fv ? 'on' : ''}" data-act="fav" data-k="${o.key}" aria-label="В избранное">${fv ? '★' : '☆'}</button>
-        <button class="tb ${dn ? 'on' : ''}" data-act="done" data-k="${o.key}">${dn ? '✓ Изучено' : '○ Изучено'}</button></div>
-      ${shortMode ? `<div class="meter">Сохранено ${blocks.pct}% текста: определения, правила, формулы и главные тезисы<i class="bar"><u style="width:${blocks.pct}%"></u></i></div>` : ''}
+        <button class="tb fav ${fv ? 'on' : ''}" data-act="fav" data-k="${o.key}" aria-label="В избранное">${fv ? '★' : '☆'}</button></div>
+      <div class="seg">${['', 'review', 'done'].map(v => `<button class="${s === v ? 'on s-' + (v || 'none') : ''}" data-act="status" data-k="${o.key}" data-v="${v}">${STL[v]}</button>`).join('')}</div>
+      ${shortMode ? `<div class="meter">Режим «Кратко»: сохранено ${blocks.pct}% текста (определения, правила, формулы, списки)<i class="bar"><u style="width:${blocks.pct}%"></u></i></div>` : ''}
       <div class="body">${blocks.blocks.map(blockHTML).join('')}</div>
       <button class="tb" style="margin-top:12px" data-act="copyall">⧉ Скопировать тезисы</button>
+      ${quizHTML(o)}
       <div class="sec">Моя заметка</div>
       <textarea class="nt" data-k="${o.key}" placeholder="Запишите, что нужно повторить…">${esc(st.notes[o.key] || '')}</textarea>
       <div class="pn">${prev ? `<a href="#/t/${prev.s.id}/${prev.t.id}${f}"><small>← Назад</small>${esc(prev.t.title)}</a>` : '<span style="flex:1"></span>'}${next ? `<a href="#/t/${next.s.id}/${next.t.id}${f}"><small>Далее →</small>${esc(next.t.title)}</a>` : '<span style="flex:1"></span>'}</div></article>`;
@@ -209,10 +284,7 @@
       terms.forEach(w => { if (o.nt.includes(w)) sc += 5; if (o.nb.some(b => b.t === 'f' && b.n.includes(w))) sc += 3; sc += 1; });
       const hit = pool.find(b => b.n.includes(terms[0])) || pool[0];
       let snip = '';
-      if (hit) {
-        const at = Math.max(0, hit.n.indexOf(terms[0]) - 40);
-        snip = hit.raw.slice(at, at + 130);
-      }
+      if (hit) { const at = Math.max(0, hit.n.indexOf(terms[0]) - 40); snip = hit.raw.slice(at, at + 130); }
       out.push({ o, sc, snip });
     }
     out.sort((a, b) => b.sc - a.sc);
@@ -222,11 +294,86 @@
 
   function vFav() {
     const favs = st.favs.map(k => byKey[k]).filter(Boolean);
+    const rev = idx.filter(o => stOf(o.key) === 'review');
     const noted = Object.keys(st.notes).filter(k => st.notes[k] && byKey[k]).map(k => byKey[k]);
-    return `<div class="fade"><div class="pagehead"><span class="ic">⭐</span><div><h2>Избранное</h2><small>сложные темы и заметки</small></div></div>
+    return `<div class="fade"><div class="pagehead"><span class="ic">⭐</span><div><h2>Избранное и повторение</h2><small>сложные темы, заметки, что повторить</small></div></div>
+      <div class="sec">Избранное</div>
       ${favs.length ? `<div class="list">${favs.map(o => rowHTML(o, 'fav')).join('')}</div>` : '<div class="empty">Нажмите ☆ у темы, чтобы сохранить её здесь.</div>'}
-      ${noted.length ? `<div class="sec">Темы с заметками</div><div class="list">${noted.map(o => `<a class="res" href="#/t/${o.s.id}/${o.t.id}?f=fav"><b>${esc(o.t.title)}</b><p>${esc(st.notes[o.key].slice(0, 90))}</p></a>`).join('')}</div>` : ''}</div>`;
+      <div class="sec">На повторение</div>
+      ${rev.length ? `<div class="list">${rev.map(o => rowHTML(o, 'fav')).join('')}</div>` : '<div class="empty">Темы со статусом «Повторить» появятся здесь.</div>'}
+      ${noted.length ? `<div class="sec">Темы с заметками</div><div class="list">${noted.map(o => `<a class="res" href="#/t/${o.s.id}/${o.t.id}?f=fav"><small>${esc(o.s.name)}</small><b>${esc(o.t.title)}</b><p>${esc(st.notes[o.key].slice(0, 90))}</p></a>`).join('')}</div>` : ''}</div>`;
   }
+
+  /* ---------- таймер фокусировки (Pomodoro) ---------- */
+  const dayKey = () => new Date().toISOString().slice(0, 10);
+  const durSec = m => (m === 'focus' ? P.focus : m === 'short' ? P.short : P.long) * 60;
+  const remain = () => P.running ? Math.max(0, Math.ceil((P.endAt - Date.now()) / 1000)) : (P.left == null ? durSec(P.mode) : P.left);
+  const todayN = () => (P.today && P.today.d === dayKey() ? P.today.n : 0);
+  const mmss = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+  let wl = null;
+  function wake(on) {
+    try {
+      if (on && navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wl = l; }, () => {});
+      else if (wl) { wl.release(); wl = null; }
+    } catch (e) { /* ignore */ }
+  }
+  function beep() {
+    try {
+      const A = window.AudioContext || window.webkitAudioContext, c = new A();
+      [0, 0.28, 0.56].forEach(t => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(c.destination);
+        g.gain.setValueAtTime(0.0001, c.currentTime + t); g.gain.exponentialRampToValueAtTime(0.25, c.currentTime + t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t + 0.22);
+        o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.25);
+      });
+    } catch (e) { /* ignore */ }
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { /* ignore */ }
+  }
+  function pStart() { const r = remain(); P.running = true; P.endAt = Date.now() + r * 1000; P.left = null; save(); wake(true); }
+  function pPause() { P.left = remain(); P.running = false; save(); wake(false); }
+  function pReset() { P.running = false; P.left = null; save(); wake(false); }
+  function pDone() {
+    beep(); wake(false);
+    if (P.mode === 'focus') {
+      if (!P.today || P.today.d !== dayKey()) P.today = { d: dayKey(), n: 0 };
+      P.today.n++; P.cycle = (P.cycle || 0) + 1;
+      P.mode = P.cycle % 4 === 0 ? 'long' : 'short';
+      toast('Фокус завершён — время отдохнуть');
+    } else { P.mode = 'focus'; toast('Перерыв окончен — снова в фокус'); }
+    P.running = false; P.left = null; save();
+    if (parse().p[0] === 'timer') render(true);
+  }
+  const MODE_NAME = { focus: 'Фокус', short: 'Перерыв', long: 'Длинный перерыв' };
+  function vTimer() {
+    const r = remain(), d = durSec(P.mode), circ = 2 * Math.PI * 92;
+    return `<div class="fade"><div class="pagehead"><span class="ic">⏱</span><div><h2>Таймер фокусировки</h2><small>метод Pomodoro · сегодня циклов: <b id="tm-n">${todayN()}</b></small></div></div>
+      <div class="chips">${['focus', 'short', 'long'].map(m => `<button class="chip ${P.mode === m ? 'on' : ''}" data-act="pmode" data-m="${m}">${MODE_NAME[m]}</button>`).join('')}</div>
+      <div class="tm"><svg viewBox="0 0 200 200"><circle class="tr" cx="100" cy="100" r="92"/><circle id="tm-ring" class="tp" cx="100" cy="100" r="92" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${(circ * (1 - (d - r) / d)).toFixed(1)}"/></svg>
+        <div class="tt"><span id="tm-t">${mmss(r)}</span><small>${MODE_NAME[P.mode]}</small></div></div>
+      <div class="tbtn"><button class="tb pri" id="tm-go" data-act="pgo">${P.running ? 'Пауза' : r < d ? 'Продолжить' : 'Старт'}</button><button class="tb" data-act="preset">Сброс</button><button class="tb" data-act="pskip">Пропустить</button></div>
+      <div class="set"><h3>Длительность, мин</h3>${[['focus', 'Фокус'], ['short', 'Перерыв'], ['long', 'Длинный перерыв']].map(a => `<div class="stp"><span>${a[1]}</span><button class="tb" data-act="pdur" data-m="${a[0]}" data-v="-1">−</button><b>${P[a[0]]}</b><button class="tb" data-act="pdur" data-m="${a[0]}" data-v="1">+</button></div>`).join('')}
+        <p class="about">Каждый четвёртый цикл фокуса заканчивается длинным перерывом. Таймер продолжает считать время, даже если экран гаснет.</p></div></div>`;
+  }
+  function updTimer() {
+    const r = remain();
+    const t = $('#tm-t');
+    if (t) {
+      const d = durSec(P.mode), circ = 2 * Math.PI * 92;
+      t.textContent = mmss(r);
+      $('#tm-ring').setAttribute('stroke-dashoffset', (circ * (1 - (d - r) / d)).toFixed(1));
+      $('#tm-go').textContent = P.running ? 'Пауза' : r < d ? 'Продолжить' : 'Старт';
+    }
+    const b = $('#tbadge');
+    if (b) { const show = P.running && parse().p[0] !== 'timer'; b.hidden = !show; if (show) b.textContent = '⏱ ' + mmss(r); }
+  }
+  setInterval(() => { if (P.running && remain() === 0) pDone(); updTimer(); }, 500);
+  if (P.running && remain() === 0) { P.running = false; P.left = 0; save(); }
+
+  /* ---------- настройки и установка ---------- */
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (parse().p[0] === 'set') render(true); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('Приложение установлено'); });
+  const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
 
   function vSet() {
     const th = [['warm', 'Тёплая', '#FFE3C2'], ['light', 'Светлая', '#F5F6F8'], ['dark', 'Тёмная', '#262019']];
@@ -235,8 +382,12 @@
       <div class="set"><h3>Тема</h3><div class="themes">${th.map(t => `<button class="th ${st.theme === t[0] ? 'on' : ''}" data-act="theme" data-v="${t[0]}"><i style="background:${t[2]}"></i>${t[1]}</button>`).join('')}</div></div>
       <div class="set"><h3>Размер текста: ${st.fs}px</h3><div class="fsr"><button class="tb" data-act="fs" data-v="-1">A−</button><button class="tb" data-act="fs" data-v="1">A+</button></div></div>
       <div class="set"><div class="sw"><span>Открывать конспекты сразу в кратком виде</span><button class="${st.defShort ? 'on' : ''}" data-act="defshort" aria-label="Переключить"></button></div></div>
-      <div class="set"><h3>Прогресс</h3><p class="about">Изучено ${all.d} из ${all.n} тем (${all.p}%). В избранном: ${st.favs.length}.</p><button class="tb danger" data-act="reset">Сбросить прогресс</button></div>
-      <p class="about" style="text-align:center">ExamNote · версия 2</p></div>`;
+      <div class="set"><h3>Установка на телефон</h3>
+        ${standalone() ? '<p class="about">Приложение запущено как установленное: адресной строки нет, офлайн-режим работает.</p>' : installEvt ? '<button class="tb pri" data-act="install">⬇ Установить приложение</button><p class="about">Появится значок на главном экране, откроется без адресной строки и будет работать офлайн.</p>' : '<p class="about">Chrome и Яндекс Браузер: меню ⋮ → «Установить приложение» или «Добавить на главный экран». Safari на iPhone: «Поделиться» → «На экран Домой».</p>'}</div>
+      <div class="set"><h3>Прогресс</h3><p class="about">Изучено ${all.d} из ${all.n} тем (${all.p}%), на повторении ${all.r}. В избранном: ${st.favs.length}.</p>
+        <div class="fsr"><button class="tb" data-act="export">Копировать резервную копию</button><button class="tb" data-act="import">Восстановить</button></div>
+        <div class="fsr" style="margin-top:8px"><button class="tb danger" data-act="reset">Сбросить прогресс</button></div></div>
+      <p class="about" style="text-align:center">ExamNote · версия 3</p></div>`;
   }
 
   /* ---------- отрисовка ---------- */
@@ -260,12 +411,14 @@
     const s = subjById(p[1]);
     if (r === 'search') { tab = 'search'; title = 'Поиск'; html = vSearch(); }
     else if (r === 'fav') { tab = 'fav'; title = 'Избранное'; html = vFav(); }
+    else if (r === 'timer') { tab = 'timer'; title = 'Таймер'; html = vTimer(); }
     else if (r === 'set') { tab = 'set'; title = 'Настройки'; html = vSet(); }
     else if (r === 's' && s) { title = s.name; back = '#/'; html = vSubject(s, p[2]); }
+    else if (r === 'c' && s) { title = 'Шпаргалка'; back = '#/s/' + s.id; html = vCheat(s); }
     else if (r === 't' && s && byKey[p[1] + '/' + p[2]]) {
       const o = byKey[p[1] + '/' + p[2]];
       title = s.name; tab = from === 'search' ? 'search' : from === 'fav' ? 'fav' : 'subj';
-      back = from ? '#/' + from : `#/s/${s.id}/${o.sec.id}`;
+      back = from === 'search' || from === 'fav' ? '#/' + from : from.startsWith('c-') ? '#/c/' + from.slice(2) : `#/s/${s.id}/${o.sec.id}`;
       html = vTopic(o, from);
     } else { html = vHome(); }
     if (r !== 't') { curKey = ''; if (r !== 'search') hlTerms = null; }
@@ -278,6 +431,7 @@
       const q = $('#q'); runSearch();
       q.addEventListener('input', () => { lastQ = q.value; runSearch(); });
     }
+    updTimer();
     if (r === 't' && hlTerms) { hlWalk(view.querySelector('.body'), hlTerms); hlTerms = null; }
     else window.scrollTo(0, keep ? y : 0);
   }
@@ -288,23 +442,57 @@
     const a = el.dataset.act, d = el.dataset;
     if (a === 'hit') { hlTerms = norm(lastQ).split(/\s+/).filter(Boolean); return; }
     if (a === 'back') { go(d.to || '#/'); return; }
+    if (a === 'gotimer') { go('#/timer'); return; }
     if (a === 'sec') { go(`#/s/${d.s}/${d.sec}`); return; }
     if (a === 'copy') { copy(d.t); return; }
     if (a === 'smode') { searchMode = d.m; render(true); return; }
+    if (a === 'cmode') { cheatMode = d.m; render(true); return; }
     if (a === 'short') { shortMode = !shortMode; render(true); return; }
     if (a === 'fav') { toggle(st.favs, d.k); save(); toast(st.favs.includes(d.k) ? 'Добавлено в избранное' : 'Убрано из избранного'); render(true); return; }
-    if (a === 'done') { toggle(st.done, d.k); save(); render(true); return; }
+    if (a === 'status') { if (d.v) st.status[d.k] = d.v; else delete st.status[d.k]; save(); render(true); return; }
+    if (a === 'cycle') { const n = { '': 'review', review: 'done', done: '' }[stOf(d.k)]; if (n) st.status[d.k] = n; else delete st.status[d.k]; save(); toast(STL[n]); render(true); return; }
+    if (a === 'ans') {
+      const o = byKey[d.k]; if (!o) return;
+      const arr = qa[d.k] || (qa[d.k] = []);
+      if (arr[d.i] != null) return;
+      arr[d.i] = Number(d.o);
+      if (o.qs.every((b, i) => arr[i] != null)) {
+        const sc = o.qs.reduce((n, b, i) => n + (arr[i] === b.a ? 1 : 0), 0);
+        const best = st.quiz[d.k];
+        if (!best || sc >= best.s) st.quiz[d.k] = { s: sc, n: o.qs.length };
+        save();
+      }
+      render(true); return;
+    }
+    if (a === 'qreset') { qa[d.k] = []; render(true); return; }
     if (a === 'copyall') {
       const o = byKey[curKey]; if (!o) return;
       const lines = [o.t.title];
-      shorten(o.t.blocks).blocks.forEach(b => lines.push(b.t === 'l' ? b.x.map(i => '• ' + toPlain(i)).join('\n') : (b.t === 'f' ? toPlain(b.x) + (b.c ? ' (' + b.c + ')' : '') : toPlain(b.x))));
+      shorten(o.body).blocks.forEach(b => lines.push(b.t === 'l' ? b.x.map(i => '• ' + toPlain(i)).join('\n') : (b.t === 'f' ? toPlain(b.x) + (b.c ? ' (' + b.c + ')' : '') : toPlain(b.x))));
       copy(lines.join('\n')); return;
     }
     if (a === 'theme') { st.theme = d.v; save(); applyTheme(); render(true); return; }
     if (a === 'hdrtheme') { const o = ['warm', 'light', 'dark']; st.theme = o[(o.indexOf(st.theme) + 1) % 3]; save(); applyTheme(); render(true); return; }
     if (a === 'fs') { st.fs = Math.max(14, Math.min(24, st.fs + Number(d.v))); save(); applyTheme(); render(true); return; }
     if (a === 'defshort') { st.defShort = !st.defShort; save(); render(true); return; }
-    if (a === 'reset') { if (confirm('Сбросить отметки «изучено»?')) { st.done = []; save(); render(true); } }
+    if (a === 'pgo') { if (P.running) pPause(); else pStart(); render(true); return; }
+    if (a === 'preset') { pReset(); render(true); return; }
+    if (a === 'pskip') { pDone(); return; }
+    if (a === 'pmode') { P.mode = d.m; pReset(); render(true); return; }
+    if (a === 'pdur') { const k = d.m, lim = k === 'focus' ? [5, 90] : [1, 30]; P[k] = Math.max(lim[0], Math.min(lim[1], P[k] + Number(d.v))); if (!P.running && P.mode === k) P.left = null; save(); render(true); return; }
+    if (a === 'install') { if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(true); }); } return; }
+    if (a === 'export') { copy(JSON.stringify({ favs: st.favs, status: st.status, notes: st.notes, quiz: st.quiz })); return; }
+    if (a === 'import') {
+      const t = prompt('Вставьте резервную копию, скопированную ранее:');
+      if (!t) return;
+      try {
+        const o = JSON.parse(t);
+        ['favs', 'status', 'notes', 'quiz'].forEach(k => { if (o[k]) st[k] = o[k]; });
+        save(); toast('Прогресс восстановлен'); render(true);
+      } catch (err) { toast('Не удалось прочитать копию'); }
+      return;
+    }
+    if (a === 'reset') { if (confirm('Сбросить статусы тем и результаты тестов?')) { st.status = {}; st.quiz = {}; save(); render(true); } }
   });
   view.addEventListener('input', e => {
     if (e.target.classList.contains('nt')) { st.notes[e.target.dataset.k] = e.target.value; save(); }
@@ -323,5 +511,5 @@
   }
 
   render(false);
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('service-worker.js').catch(() => {});
 })();

@@ -1,0 +1,36 @@
+// ExamNote: офлайн-режим. Файлы кэшируются при первой загрузке; при наличии сети берутся свежие версии.
+const V = 'examnote-v3';
+const FILES = [
+  './', 'index.html', 'styles.css', 'app.js', 'manifest.json',
+  'data-core.js', 'data-math.js', 'data-bio.js', 'data-bio2.js', 'data-bio3.js', 'data-bio4.js', 'data-rus.js', 'data-lang.js', 'data-sci.js', 'data-soc.js',
+  'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(
+    caches.open(V)
+      .then(c => Promise.all(FILES.map(f => c.add(f).catch(() => null))))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== V).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  e.respondWith(
+    fetch(req)
+      .then(r => {
+        if (r && r.ok) { const copy = r.clone(); caches.open(V).then(c => c.put(req, copy)); }
+        return r;
+      })
+      .catch(() => caches.match(req).then(m => m || caches.match('index.html')))
+  );
+});
