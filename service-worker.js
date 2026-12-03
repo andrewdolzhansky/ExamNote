@@ -2,7 +2,7 @@
 const V = 'examnote-v3';
 const FILES = [
   './', 'index.html', 'styles.css', 'app.js', 'manifest.json',
-  'data-core.js', 'data-math.js', 'data-math2.js', 'data-math3.js', 'data-math4.js', 'data-math5.js', 'data-math6.js', 'data-bio.js', 'data-bio2.js', 'data-bio3.js', 'data-bio4.js', 'data-rus.js', 'data-lang.js', 'data-sci.js', 'data-soc.js',
+  'data-core.js', 'data-math.js', 'data-math2.js', 'data-math3.js', 'data-math4.js', 'data-math5.js', 'data-math6.js', 'data-bio.js', 'data-bio2.js', 'data-bio3.js', 'data-bio4.js', 'data-rus.js', 'data-lang.js', 'data-sci.js', 'data-sci2.js', 'data-sci3.js', 'data-sci4.js', 'data-soc.js',
   'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'
 ];
 
