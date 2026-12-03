@@ -21,7 +21,13 @@
   const L = (...x) => ({ t: 'l', x });
   const C = x => ({ t: 'c', x });
   const X = (title, ...steps) => ({ t: 'x', x: title, steps });
-  const Q = (q, o, a, why) => ({ t: 'q', q, o, a, why });
+  /* Варианты ответа циклически сдвигаются по хэшу вопроса, чтобы верный ответ не стоял всегда на одном месте. */
+  const Q = (q, o, a, why) => {
+    let h = 0; for (let i = 0; i < q.length; i++) h = (h * 31 + q.charCodeAt(i)) >>> 0;
+    const n = o.length, k = h % n;
+    const o2 = o.map((_, i) => o[(i - k + n) % n]);
+    return { t: 'q', q, o: o2, a: (a + k) % n, why };
+  };
   const T = (id, title, tags, blocks) => ({ id, title, tags, blocks });
   EXN.h = { H, P, D, R, F, E, W, L, C, X, Q, T };
 
