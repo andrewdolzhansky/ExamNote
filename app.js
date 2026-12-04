@@ -105,10 +105,16 @@
     s._all = [];
     s.sections.forEach(sec => { sec._all = []; sec.topics.forEach(t => {
       const o = { key: s.id + '/' + t.id, s, sec, t };
-      o.body = t.blocks.filter(b => b.t !== 'q' && b.t !== 'w');
+      o.body = t.blocks.filter(b => b.t !== 'q' && b.t !== 'w' && b.t !== 's');
       o.qs = t.blocks.filter(b => b.t === 'q');
+      o.parts = [{ id: '', title: '', body: [], qs: [] }];
+      t.blocks.forEach(b => {
+        if (b.t === 's') o.parts.push({ id: b.id, title: b.x, body: [], qs: [] });
+        else { const cp = o.parts[o.parts.length - 1]; if (b.t === 'q') cp.qs.push(b); else if (b.t !== 'w') cp.body.push(b); }
+      });
+      o.subs = o.parts.filter(x => x.id);
       o.nb = o.body.map(b => { const raw = toPlain(textOf(b) + (b.c ? ' ' + b.c : '')); return { t: b.t, raw, n: norm(raw) }; });
-      o.nt = norm(t.title + ' ' + (t.tags || ''));
+      o.nt = norm(t.title + ' ' + (t.tags || '') + ' ' + o.subs.map(x => x.title).join(' '));
       o.all = o.nt + ' ' + o.nb.map(b => b.n).join(' ');
       idx.push(o); byKey[o.key] = o; s._all.push(o); sec._all.push(o);
     }); });
@@ -184,7 +190,7 @@
 
   function rowHTML(o, from) {
     const s = stOf(o.key), fv = st.favs.includes(o.key), qz = st.quiz[o.key];
-    const sub = [from ? o.s.name + ' · ' + o.sec.name : '', qz ? 'тест ' + qz.s + '/' + qz.n : ''].filter(Boolean).join(' · ');
+    const sub = [from ? o.s.name + ' · ' + o.sec.name : '', o.subs.length ? o.subs.length + ' подтем' + (o.subs.length === 1 ? 'а' : o.subs.length < 5 ? 'ы' : '') : '', qz ? 'тест ' + qz.s + '/' + qz.n : ''].filter(Boolean).join(' · ');
     return `<div class="row"><button class="stt s-${s || 'none'}" data-act="cycle" data-k="${o.key}" aria-label="Статус: ${STL[s]}" title="${STL[s]}">${s === 'done' ? '✓' : s === 'review' ? '↻' : ''}</button>
       <a href="#/t/${o.s.id}/${o.t.id}${from ? '?f=' + from : ''}">${esc(o.t.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</a>
       <button class="st ${fv ? 'on' : ''}" data-act="fav" data-k="${o.key}" aria-label="В избранное">${fv ? '★' : '☆'}</button></div>`;
@@ -217,25 +223,36 @@
       ${body || '<div class="empty">В этом предмете нет блоков выбранного типа.</div>'}</div>`;
   }
 
+  const noteBox = (k, ph) => `<textarea class="nt" data-k="${k}" placeholder="${ph}">${esc(st.notes[k] || '')}</textarea>
+      <div class="phbar"><label class="tb">📷 Прикрепить фото<input class="phin" type="file" accept="image/*" multiple hidden data-k="${k}"></label></div>
+      <div class="ph" data-k="${k}"></div>`;
   function vTopic(o, from) {
     if (curKey !== o.key) { curKey = o.key; shortMode = !!st.defShort; }
     st.last = o.key; save();
-    const blocks = shortMode ? shorten(o.body) : { blocks: o.body, pct: 100 };
+    const sh = b => shortMode ? shorten(b).blocks : b;
+    const pct = shortMode ? shorten(o.body).pct : 100;
     const s = stOf(o.key), fv = st.favs.includes(o.key);
     const list = o.s._all, i = list.indexOf(o);
     const prev = list[i - 1], next = list[i + 1];
     const f = from ? '?f=' + from : '';
+    const hasSubs = o.subs.length > 0;
+    let body = '';
+    if (!hasSubs) body = sh(o.body).map(blockHTML).join('');
+    else {
+      const intro = o.parts[0];
+      body = sh(intro.body).map(blockHTML).join('') + o.subs.map((u, n) => `<section class="subt" id="sub-${u.id}"><h2><i>${n + 1}</i>${fmt(u.title)}</h2>${sh(u.body).map(blockHTML).join('')}
+        <details class="subn"><summary>✎ Заметки к подтеме${st.notes[o.key + '#' + u.id] ? ' ●' : ''}</summary>${noteBox(o.key + '#' + u.id, 'Заметка к подтеме «' + esc(u.title) + '»…')}</details></section>`).join('');
+    }
     return `<article class="fade"><div class="crumbs">${esc(o.s.name)} › ${esc(o.sec.name)}</div><h1>${esc(o.t.title)}</h1>
       <div class="tools"><button class="tb pri" data-act="short">${shortMode ? '⇱ Полный текст' : '✂ Сократить'}</button>
         <button class="tb fav ${fv ? 'on' : ''}" data-act="fav" data-k="${o.key}" aria-label="В избранное">${fv ? '★' : '☆'}</button></div>
+      ${hasSubs ? `<div class="chips subnav">${o.subs.map((u, n) => `<button class="chip" data-act="jump" data-id="sub-${u.id}">${n + 1}. ${esc(u.title)}</button>`).join('')}</div>` : ''}
       <div class="seg">${['', 'review', 'done'].map(v => `<button class="${s === v ? 'on s-' + (v || 'none') : ''}" data-act="status" data-k="${o.key}" data-v="${v}">${STL[v]}</button>`).join('')}</div>
-      ${shortMode ? `<div class="meter">Режим «Кратко»: сохранено ${blocks.pct}% текста (определения, правила, формулы, списки)<i class="bar"><u style="width:${blocks.pct}%"></u></i></div>` : ''}
-      <div class="body">${blocks.blocks.map(blockHTML).join('')}</div>
+      ${shortMode ? `<div class="meter">Режим «Кратко»: сохранено ${pct}% текста (определения, правила, формулы, списки)<i class="bar"><u style="width:${pct}%"></u></i></div>` : ''}
+      <div class="body">${body}</div>
       <button class="tb" style="margin-top:12px" data-act="copyall">⧉ Скопировать тезисы</button>
-      <div class="sec">Моя заметка</div>
-      <textarea class="nt" data-k="${o.key}" placeholder="Запишите, что нужно повторить…">${esc(st.notes[o.key] || '')}</textarea>
-      <div class="phbar"><label class="tb" for="phin">📷 Прикрепить фото</label><input id="phin" type="file" accept="image/*" multiple hidden></div>
-      <div class="ph" id="ph"></div>
+      <div class="sec">${hasSubs ? 'Общая заметка по теме' : 'Моя заметка'}</div>
+      ${noteBox(o.key, 'Запишите, что нужно повторить…')}
       <div class="pn">${prev ? `<a href="#/t/${prev.s.id}/${prev.t.id}${f}"><small>← Назад</small>${esc(prev.t.title)}</a>` : '<span style="flex:1"></span>'}${next ? `<a href="#/t/${next.s.id}/${next.t.id}${f}"><small>Далее →</small>${esc(next.t.title)}</a>` : '<span style="flex:1"></span>'}</div></article>`;
   }
 
@@ -272,13 +289,13 @@
   function vFav() {
     const favs = st.favs.map(k => byKey[k]).filter(Boolean);
     const rev = idx.filter(o => stOf(o.key) === 'review');
-    const noted = Object.keys(st.notes).filter(k => st.notes[k] && byKey[k]).map(k => byKey[k]);
+    const noted = [...new Set(Object.keys(st.notes).filter(k => st.notes[k]).map(k => k.split('#')[0]))].filter(k => byKey[k]).map(k => byKey[k]);
     return `<div class="fade"><div class="pagehead"><span class="ic">⭐</span><div><h2>Избранное и повторение</h2><small>сложные темы, заметки, что повторить</small></div></div>
       <div class="sec">Избранное</div>
       ${favs.length ? `<div class="list">${favs.map(o => rowHTML(o, 'fav')).join('')}</div>` : '<div class="empty">Нажмите ☆ у темы, чтобы сохранить её здесь.</div>'}
       <div class="sec">На повторение</div>
       ${rev.length ? `<div class="list">${rev.map(o => rowHTML(o, 'fav')).join('')}</div>` : '<div class="empty">Темы со статусом «Повторить» появятся здесь.</div>'}
-      ${noted.length ? `<div class="sec">Темы с заметками</div><div class="list">${noted.map(o => `<a class="res" href="#/t/${o.s.id}/${o.t.id}?f=fav"><small>${esc(o.s.name)}</small><b>${esc(o.t.title)}</b><p>${esc(st.notes[o.key].slice(0, 90))}</p></a>`).join('')}</div>` : ''}</div>`;
+      ${noted.length ? `<div class="sec">Темы с заметками</div><div class="list">${noted.map(o => `<a class="res" href="#/t/${o.s.id}/${o.t.id}?f=fav"><small>${esc(o.s.name)}</small><b>${esc(o.t.title)}</b><p>${esc((st.notes[o.key] || Object.keys(st.notes).filter(k => k.startsWith(o.key + '#') && st.notes[k]).map(k => st.notes[k])[0] || '').slice(0, 90))}</p></a>`).join('')}</div>` : ''}</div>`;
   }
 
   /* ---------- вкладка «Тесты» ---------- */
@@ -296,14 +313,15 @@
       <div class="tbtn"><button class="tb pri" data-act="tstart" data-s="${s.id}" data-sc="all">Весь предмет · 15 случайных</button></div>
       ${s.sections.map(sec => `<div class="sec">${esc(sec.name)}</div>
         <div class="list"><div class="row"><span class="stt s-none"></span><a href="#" data-act="tstart" data-s="${s.id}" data-sc="sec:${sec.id}"><b>Весь раздел</b><small>${qCount(sec._all)} вопросов</small></a></div>
-        ${sec._all.filter(o => o.qs.length).map(o => { const q = st.quiz[o.key]; return `<div class="row"><span class="stt s-none"></span><a href="#" data-act="tstart" data-s="${s.id}" data-sc="t:${o.t.id}">${esc(o.t.title)}<small>${o.qs.length} вопр.${q ? ' · лучший ' + q.s + '/' + q.n : ''}</small></a></div>`; }).join('')}</div>`).join('')}</div>`;
+        ${sec._all.filter(o => o.qs.length).map(o => { const q = st.quiz[o.key]; return `<div class="row"><span class="stt s-none"></span><a href="#" data-act="tstart" data-s="${s.id}" data-sc="t:${o.t.id}">${esc(o.t.title)}<small>${o.qs.length} вопр.${q ? ' · лучший ' + q.s + '/' + q.n : ''}</small></a></div>` + o.subs.filter(u => u.qs.length).map(u => `<div class="row subrow"><span class="stt s-none"></span><a href="#" data-act="tstart" data-s="${s.id}" data-sc="u:${o.t.id}#${u.id}">↳ ${esc(u.title)}<small>${u.qs.length} вопр.</small></a></div>`).join(''); }).join('')}</div>`).join('')}</div>`;
   }
   function startTest(sid, sc) {
     const s = subjById(sid); let pool;
     if (sc === 'all') pool = s._all;
     else if (sc.startsWith('sec:')) pool = (s.sections.find(x => x.id === sc.slice(4)) || { _all: [] })._all;
+    else if (sc.startsWith('u:')) { const [tid, uid] = sc.slice(2).split('#'); const o = s._all.find(x => x.t.id === tid); pool = o ? [{ ...o, qs: (o.subs.find(u => u.id === uid) || { qs: [] }).qs, __o: o }] : []; }
     else pool = s._all.filter(o => o.t.id === sc.slice(2));
-    let qs = []; pool.forEach(o => o.qs.forEach(b => qs.push({ o, b })));
+    let qs = []; pool.forEach(o => o.qs.forEach(b => qs.push({ o: o.__o || o, b })));
     if (sc === 'all' || sc.startsWith('sec:')) qs = shuffle(qs).slice(0, sc === 'all' ? 15 : 20);
     if (!qs.length) { toast('В этой теме пока нет вопросов'); return; }
     TS = { sid, sc, qs, i: 0, ans: [], pick: null };
@@ -367,13 +385,15 @@
     });
   }
   let phUrls = [];
-  function loadPhotos(k) {
-    const box = $('#ph'); if (!box) return;
+  function loadPhotos() {
     phUrls.forEach(u => URL.revokeObjectURL(u)); phUrls = [];
-    IDB.list(k).then(list => {
-      if (!$('#ph') || curKey !== k) return;
-      box.innerHTML = list.map(o => { const u = URL.createObjectURL(o.blob); phUrls.push(u); return `<div class="phi"><img src="${u}" alt="Фото к заметке" data-act="phview"><button data-act="phdel" data-id="${o.id}" aria-label="Удалить фото">×</button></div>`; }).join('');
-    }).catch(() => { box.innerHTML = '<small class="about">Фото недоступны в этом браузере.</small>'; });
+    document.querySelectorAll('.ph[data-k]').forEach(box => {
+      const k = box.dataset.k;
+      IDB.list(k).then(list => {
+        if (!box.isConnected) return;
+        box.innerHTML = list.map(o => { const u = URL.createObjectURL(o.blob); phUrls.push(u); return `<div class="phi"><img src="${u}" alt="Фото к заметке" data-act="phview"><button data-act="phdel" data-id="${o.id}" aria-label="Удалить фото">×</button></div>`; }).join('');
+      }).catch(() => { box.innerHTML = '<small class="about">Фото недоступны в этом браузере.</small>'; });
+    });
   }
 
   /* ---------- настройки и установка ---------- */
@@ -438,7 +458,7 @@
       const q = $('#q'); runSearch();
       q.addEventListener('input', () => { lastQ = q.value; runSearch(); });
     }
-    if (r === 't') { const o = byKey[p[1] + '/' + p[2]]; if (o) loadPhotos(o.key); }
+    if (r === 't') loadPhotos();
     if (r === 't' && hlTerms) { hlWalk(view.querySelector('.body'), hlTerms); hlTerms = null; }
     else window.scrollTo(0, keep ? y : 0);
   }
@@ -450,13 +470,14 @@
     const a = el.dataset.act, d = el.dataset;
     if (a === 'hit') { hlTerms = norm(lastQ).split(/\s+/).filter(Boolean); return; }
     if (a === 'back') { go(d.to || '#/'); return; }
+    if (a === 'jump') { const t = document.getElementById(d.id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'ssubj') { searchSubj = d.s; lastQ = ''; go('#/search'); return; }
     if (a === 'sscope') { searchSubj = d.s; render(true); return; }
     if (a === 'tstart') { startTest(d.s, d.sc); return; }
     if (a === 'tback') { go('#/tests/' + d.s); return; }
     if (a === 'tans') { if (TS && TS.pick == null) { TS.pick = Number(d.o); TS.ans[TS.i] = TS.pick; render(true); } return; }
     if (a === 'tnext') { TS.i++; TS.pick = null; if (TS.i >= TS.qs.length) finishTest(); render(false); return; }
-    if (a === 'phdel') { if (confirm('Удалить фото?')) IDB.del(Number(d.id)).then(() => loadPhotos(curKey)); return; }
+    if (a === 'phdel') { if (confirm('Удалить фото?')) IDB.del(Number(d.id)).then(() => loadPhotos()); return; }
     if (a === 'phview') {
       const o = document.createElement('div'); o.className = 'lb'; o.innerHTML = '<img src="' + el.src + '" alt="">';
       o.addEventListener('click', () => o.remove()); document.body.appendChild(o); return;
@@ -494,9 +515,9 @@
     if (a === 'reset') { if (confirm('Сбросить статусы тем и результаты тестов?')) { st.status = {}; st.quiz = {}; save(); render(true); } }
   });
   view.addEventListener('change', e => {
-    if (e.target.id !== 'phin') return;
-    const k = curKey, files = Array.from(e.target.files || []);
-    Promise.all(files.map(f => shrink(f).then(b => IDB.add(k, b)))).then(() => { toast('Фото добавлено'); loadPhotos(k); }).catch(() => toast('Не удалось сохранить фото'));
+    if (!e.target.classList.contains('phin')) return;
+    const k = e.target.dataset.k, files = Array.from(e.target.files || []);
+    Promise.all(files.map(f => shrink(f).then(b => IDB.add(k, b)))).then(() => { toast('Фото добавлено'); loadPhotos(); }).catch(() => toast('Не удалось сохранить фото'));
     e.target.value = '';
   });
   view.addEventListener('input', e => {
