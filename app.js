@@ -68,8 +68,7 @@
   /* ---------- состояние ---------- */
   const KEY = 'examnote.v3';
   const DEF = {
-    theme: 'warm', fs: 17, favs: [], status: {}, notes: {}, defShort: false, last: '', quiz: {},
-    pomo: { focus: 25, short: 5, long: 15, mode: 'focus', running: false, endAt: 0, left: null, today: { d: '', n: 0 }, cycle: 0 }
+    theme: 'warm', fs: 17, favs: [], status: {}, notes: {}, defShort: false, last: '', quiz: {}
   };
   const st = JSON.parse(JSON.stringify(DEF));
   try {
@@ -77,7 +76,7 @@
     if (v3) {
       const o = JSON.parse(v3);
       Object.assign(st, o);
-      st.pomo = Object.assign({}, DEF.pomo, o.pomo || {});
+      delete st.pomo;
     } else {
       const v2 = localStorage.getItem('examnote.v2');
       if (v2) {
@@ -90,7 +89,6 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } };
   const $ = (s, r = document) => r.querySelector(s);
   const view = $('#view');
-  const P = st.pomo;
 
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', st.theme);
@@ -107,7 +105,7 @@
     s._all = [];
     s.sections.forEach(sec => { sec._all = []; sec.topics.forEach(t => {
       const o = { key: s.id + '/' + t.id, s, sec, t };
-      o.body = t.blocks.filter(b => b.t !== 'q');
+      o.body = t.blocks.filter(b => b.t !== 'q' && b.t !== 'w');
       o.qs = t.blocks.filter(b => b.t === 'q');
       o.nb = o.body.map(b => { const raw = toPlain(textOf(b) + (b.c ? ' ' + b.c : '')); return { t: b.t, raw, n: norm(raw) }; });
       o.nt = norm(t.title + ' ' + (t.tags || ''));
@@ -150,7 +148,7 @@
       case 'd': return `<div class="box"><b>Определение</b><span>${fmt(b.x)}</span></div>`;
       case 'r': return `<div class="box rule"><b>Правило</b><span>${fmt(b.x)}</span></div>`;
       case 'e': return `<div class="box ex"><b>Пример</b><span>${fmt(b.x)}</span></div>`;
-      case 'w': return `<div class="box err"><b>Частая ошибка</b><span>${fmt(b.x)}</span></div>`;
+      case 'w': return '';
       case 'x': return `<div class="box steps"><b>Разбор: ${fmt(b.x)}</b><ol>${b.steps.map(s => `<li>${fmt(s)}</li>`).join('')}</ol></div>`;
       case 'l': return `<ul>${b.x.map(i => `<li>${fmt(i)}</li>`).join('')}</ul>`;
       case 'f': return `<div class="fm"><div class="fx"><span class="ft">${fmt(b.x)}</span>${b.c ? `<small>${fmt(b.c)}</small>` : ''}</div><button class="cp" data-act="copy" data-t="${esc(toPlain(b.x))}" aria-label="Копировать формулу">⧉</button></div>`;
@@ -159,32 +157,8 @@
     return '';
   }
 
-  /* ---------- мини-квиз ---------- */
-  const qa = {};
-  function quizHTML(o) {
-    if (!o.qs.length) return '';
-    const a = qa[o.key] || (qa[o.key] = []);
-    const answered = o.qs.filter((b, i) => a[i] != null).length;
-    let sc = 0; o.qs.forEach((b, i) => { if (a[i] === b.a) sc++; });
-    const best = st.quiz[o.key];
-    let h = `<div class="sec">Проверь себя${best ? ` · лучший результат ${best.s} из ${best.n}` : ''}</div><div class="quiz">`;
-    h += o.qs.map((b, i) => {
-      const ch = a[i], done = ch != null;
-      return `<div class="qq"><div class="qt">${i + 1}. ${fmt(b.q)}</div>` + b.o.map((t, j) => {
-        let c = 'qo'; if (done) c += j === b.a ? ' ok' : j === ch ? ' bad' : ' dim';
-        return `<button class="${c}" data-act="ans" data-k="${o.key}" data-i="${i}" data-o="${j}"${done ? ' disabled' : ''}>${fmt(t)}</button>`;
-      }).join('') + (done ? `<div class="qe ${ch === b.a ? 'g' : 'b'}"><b>${ch === b.a ? 'Верно.' : 'Неверно.'}</b> ${fmt(b.why)}</div>` : '') + '</div>';
-    }).join('');
-    if (answered === o.qs.length) {
-      h += `<div class="qs">Результат: ${sc} из ${o.qs.length}. ${sc === o.qs.length ? 'Отлично! Можно отмечать тему изученной.' : 'Перечитайте разбор и отметьте тему «Повторить».'}
-        <div class="qb">${sc === o.qs.length ? `<button class="tb pri" data-act="status" data-k="${o.key}" data-v="done">✓ Изучено</button>` : `<button class="tb pri" data-act="status" data-k="${o.key}" data-v="review">↻ Повторить</button>`}
-        <button class="tb" data-act="qreset" data-k="${o.key}">Пройти заново</button></div></div>`;
-    }
-    return h + '</div>';
-  }
-
   /* ---------- маршруты ---------- */
-  let shortMode = false, curKey = '', hlTerms = null, lastQ = '', searchMode = 'all', cheatMode = 'all';
+  let shortMode = false, curKey = '', hlTerms = null, lastQ = '', searchMode = 'all', cheatMode = 'all', searchSubj = '';
   function parse() {
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, q] = raw.split('?');
@@ -221,7 +195,7 @@
     const pr = progress(s._all), sp = progress(sec._all);
     return `<div class="fade"><div class="pagehead"><span class="ic">${s.icon}</span><div style="flex:1"><h2>${esc(s.name)}</h2><small>изучено ${pr.d} из ${pr.n}${pr.r ? ' · повторить ' + pr.r : ''} · ${pr.p}%</small></div></div>
       <i class="bar big"><u style="width:${pr.p}%"></u></i>
-      <div class="chips">${s.sections.map(x => { const p = progress(x._all); return `<button class="chip ${x.id === sec.id ? 'on' : ''}" data-act="sec" data-s="${s.id}" data-sec="${x.id}">${esc(x.name)} · ${p.d}/${p.n}</button>`; }).join('')}<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a></div>
+      <div class="chips">${s.sections.map(x => { const p = progress(x._all); return `<button class="chip ${x.id === sec.id ? 'on' : ''}" data-act="sec" data-s="${s.id}" data-sec="${x.id}">${esc(x.name)} · ${p.d}/${p.n}</button>`; }).join('')}<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a><button class="chip cheat" data-act="ssubj" data-s="${s.id}">🔍 Поиск</button><a class="chip cheat" href="#/tests/${s.id}">📝 Тесты</a></div>
       <div class="secmeta">Раздел: изучено ${sp.d} из ${sp.n} (${sp.p}%)</div>
       <div class="list">${sec._all.map(o => rowHTML(o)).join('')}</div></div>`;
   }
@@ -258,9 +232,10 @@
       ${shortMode ? `<div class="meter">Режим «Кратко»: сохранено ${blocks.pct}% текста (определения, правила, формулы, списки)<i class="bar"><u style="width:${blocks.pct}%"></u></i></div>` : ''}
       <div class="body">${blocks.blocks.map(blockHTML).join('')}</div>
       <button class="tb" style="margin-top:12px" data-act="copyall">⧉ Скопировать тезисы</button>
-      ${quizHTML(o)}
       <div class="sec">Моя заметка</div>
       <textarea class="nt" data-k="${o.key}" placeholder="Запишите, что нужно повторить…">${esc(st.notes[o.key] || '')}</textarea>
+      <div class="phbar"><label class="tb" for="phin">📷 Прикрепить фото</label><input id="phin" type="file" accept="image/*" multiple hidden></div>
+      <div class="ph" id="ph"></div>
       <div class="pn">${prev ? `<a href="#/t/${prev.s.id}/${prev.t.id}${f}"><small>← Назад</small>${esc(prev.t.title)}</a>` : '<span style="flex:1"></span>'}${next ? `<a href="#/t/${next.s.id}/${next.t.id}${f}"><small>Далее →</small>${esc(next.t.title)}</a>` : '<span style="flex:1"></span>'}</div></article>`;
   }
 
@@ -268,15 +243,17 @@
     return `<div class="fade"><div class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
       <input id="q" type="search" placeholder="Тема, формула, термин…" value="${esc(lastQ)}" autocomplete="off"></div>
       <div class="chips"><button class="chip ${searchMode === 'all' ? 'on' : ''}" data-act="smode" data-m="all">Везде</button><button class="chip ${searchMode === 'f' ? 'on' : ''}" data-act="smode" data-m="f">Только формулы</button></div>
+      <div class="chips"><button class="chip ${!searchSubj ? 'on' : ''}" data-act="sscope" data-s="">Все предметы</button>${EXN.subjects.map(s => `<button class="chip ${searchSubj === s.id ? 'on' : ''}" data-act="sscope" data-s="${s.id}">${esc(s.name)}</button>`).join('')}</div>
       <div id="res"></div></div>`;
   }
   const hlRe = terms => new RegExp('(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/е/g, '[её]')).join('|') + ')', 'gi');
   function runSearch() {
     const res = $('#res'); if (!res) return;
     const terms = norm(lastQ).split(/\s+/).filter(Boolean);
-    if (!terms.length) { res.innerHTML = '<div class="empty">Ищите по всем предметам: названия тем, формулы, определения. Горячая клавиша — «/».</div>'; return; }
+    if (!terms.length) { res.innerHTML = '<div class="empty">Ищите по темам, формулам и определениям. Выберите предмет выше, чтобы искать только в нём. Горячая клавиша — «/».</div>'; return; }
     const out = [];
     for (const o of idx) {
+      if (searchSubj && o.s.id !== searchSubj) continue;
       const pool = searchMode === 'f' ? o.nb.filter(b => b.t === 'f') : o.nb;
       if (searchMode === 'f') { if (!terms.every(w => pool.some(b => b.n.includes(w)))) continue; }
       else if (!terms.every(w => o.all.includes(w))) continue;
@@ -304,70 +281,100 @@
       ${noted.length ? `<div class="sec">Темы с заметками</div><div class="list">${noted.map(o => `<a class="res" href="#/t/${o.s.id}/${o.t.id}?f=fav"><small>${esc(o.s.name)}</small><b>${esc(o.t.title)}</b><p>${esc(st.notes[o.key].slice(0, 90))}</p></a>`).join('')}</div>` : ''}</div>`;
   }
 
-  /* ---------- таймер фокусировки (Pomodoro) ---------- */
-  const dayKey = () => new Date().toISOString().slice(0, 10);
-  const durSec = m => (m === 'focus' ? P.focus : m === 'short' ? P.short : P.long) * 60;
-  const remain = () => P.running ? Math.max(0, Math.ceil((P.endAt - Date.now()) / 1000)) : (P.left == null ? durSec(P.mode) : P.left);
-  const todayN = () => (P.today && P.today.d === dayKey() ? P.today.n : 0);
-  const mmss = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
-  let wl = null;
-  function wake(on) {
-    try {
-      if (on && navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wl = l; }, () => {});
-      else if (wl) { wl.release(); wl = null; }
-    } catch (e) { /* ignore */ }
-  }
-  function beep() {
-    try {
-      const A = window.AudioContext || window.webkitAudioContext, c = new A();
-      [0, 0.28, 0.56].forEach(t => {
-        const o = c.createOscillator(), g = c.createGain();
-        o.frequency.value = 880; o.connect(g); g.connect(c.destination);
-        g.gain.setValueAtTime(0.0001, c.currentTime + t); g.gain.exponentialRampToValueAtTime(0.25, c.currentTime + t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t + 0.22);
-        o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.25);
-      });
-    } catch (e) { /* ignore */ }
-    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { /* ignore */ }
-  }
-  function pStart() { const r = remain(); P.running = true; P.endAt = Date.now() + r * 1000; P.left = null; save(); wake(true); }
-  function pPause() { P.left = remain(); P.running = false; save(); wake(false); }
-  function pReset() { P.running = false; P.left = null; save(); wake(false); }
-  function pDone() {
-    beep(); wake(false);
-    if (P.mode === 'focus') {
-      if (!P.today || P.today.d !== dayKey()) P.today = { d: dayKey(), n: 0 };
-      P.today.n++; P.cycle = (P.cycle || 0) + 1;
-      P.mode = P.cycle % 4 === 0 ? 'long' : 'short';
-      toast('Фокус завершён — время отдохнуть');
-    } else { P.mode = 'focus'; toast('Перерыв окончен — снова в фокус'); }
-    P.running = false; P.left = null; save();
-    if (parse().p[0] === 'timer') render(true);
-  }
-  const MODE_NAME = { focus: 'Фокус', short: 'Перерыв', long: 'Длинный перерыв' };
-  function vTimer() {
-    const r = remain(), d = durSec(P.mode), circ = 2 * Math.PI * 92;
-    return `<div class="fade"><div class="pagehead"><span class="ic">⏱</span><div><h2>Таймер фокусировки</h2><small>метод Pomodoro · сегодня циклов: <b id="tm-n">${todayN()}</b></small></div></div>
-      <div class="chips">${['focus', 'short', 'long'].map(m => `<button class="chip ${P.mode === m ? 'on' : ''}" data-act="pmode" data-m="${m}">${MODE_NAME[m]}</button>`).join('')}</div>
-      <div class="tm"><svg viewBox="0 0 200 200"><circle class="tr" cx="100" cy="100" r="92"/><circle id="tm-ring" class="tp" cx="100" cy="100" r="92" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${(circ * (1 - (d - r) / d)).toFixed(1)}"/></svg>
-        <div class="tt"><span id="tm-t">${mmss(r)}</span><small>${MODE_NAME[P.mode]}</small></div></div>
-      <div class="tbtn"><button class="tb pri" id="tm-go" data-act="pgo">${P.running ? 'Пауза' : r < d ? 'Продолжить' : 'Старт'}</button><button class="tb" data-act="preset">Сброс</button><button class="tb" data-act="pskip">Пропустить</button></div>
-      <div class="set"><h3>Длительность, мин</h3>${[['focus', 'Фокус'], ['short', 'Перерыв'], ['long', 'Длинный перерыв']].map(a => `<div class="stp"><span>${a[1]}</span><button class="tb" data-act="pdur" data-m="${a[0]}" data-v="-1">−</button><b>${P[a[0]]}</b><button class="tb" data-act="pdur" data-m="${a[0]}" data-v="1">+</button></div>`).join('')}
-        <p class="about">Каждый четвёртый цикл фокуса заканчивается длинным перерывом. Таймер продолжает считать время, даже если экран гаснет.</p></div></div>`;
-  }
-  function updTimer() {
-    const r = remain();
-    const t = $('#tm-t');
-    if (t) {
-      const d = durSec(P.mode), circ = 2 * Math.PI * 92;
-      t.textContent = mmss(r);
-      $('#tm-ring').setAttribute('stroke-dashoffset', (circ * (1 - (d - r) / d)).toFixed(1));
-      $('#tm-go').textContent = P.running ? 'Пауза' : r < d ? 'Продолжить' : 'Старт';
+  /* ---------- вкладка «Тесты» ---------- */
+  let TS = null; // текущий тест
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const qCount = list => list.reduce((n, o) => n + o.qs.length, 0);
+  function vTests(sid, mode) {
+    if (!sid) {
+      return `<div class="fade"><div class="pagehead"><span class="ic">📝</span><div><h2>Тесты</h2><small>выберите предмет, затем тему или подтему</small></div></div>
+        <div class="grid">${EXN.subjects.map(s => `<a class="card" style="--h:${s.hue}" href="#/tests/${s.id}"><span class="ic">${s.icon}</span><b>${esc(s.name)}</b><small>${qCount(s._all)} вопросов · ${s._all.length} тем</small></a>`).join('')}</div></div>`;
     }
-    const b = $('#tbadge');
-    if (b) { const show = P.running && parse().p[0] !== 'timer'; b.hidden = !show; if (show) b.textContent = '⏱ ' + mmss(r); }
+    const s = subjById(sid); if (!s) return vTests();
+    if (mode === 'run') return vTestRun(s);
+    return `<div class="fade"><div class="pagehead"><span class="ic">${s.icon}</span><div style="flex:1"><h2>Тесты: ${esc(s.name)}</h2><small>${qCount(s._all)} вопросов</small></div></div>
+      <div class="tbtn"><button class="tb pri" data-act="tstart" data-s="${s.id}" data-sc="all">Весь предмет · 15 случайных</button></div>
+      ${s.sections.map(sec => `<div class="sec">${esc(sec.name)}</div>
+        <div class="list"><div class="row"><span class="stt s-none"></span><a href="#" data-act="tstart" data-s="${s.id}" data-sc="sec:${sec.id}"><b>Весь раздел</b><small>${qCount(sec._all)} вопросов</small></a></div>
+        ${sec._all.filter(o => o.qs.length).map(o => { const q = st.quiz[o.key]; return `<div class="row"><span class="stt s-none"></span><a href="#" data-act="tstart" data-s="${s.id}" data-sc="t:${o.t.id}">${esc(o.t.title)}<small>${o.qs.length} вопр.${q ? ' · лучший ' + q.s + '/' + q.n : ''}</small></a></div>`; }).join('')}</div>`).join('')}</div>`;
   }
-  setInterval(() => { if (P.running && remain() === 0) pDone(); updTimer(); }, 500);
-  if (P.running && remain() === 0) { P.running = false; P.left = 0; save(); }
+  function startTest(sid, sc) {
+    const s = subjById(sid); let pool;
+    if (sc === 'all') pool = s._all;
+    else if (sc.startsWith('sec:')) pool = (s.sections.find(x => x.id === sc.slice(4)) || { _all: [] })._all;
+    else pool = s._all.filter(o => o.t.id === sc.slice(2));
+    let qs = []; pool.forEach(o => o.qs.forEach(b => qs.push({ o, b })));
+    if (sc === 'all' || sc.startsWith('sec:')) qs = shuffle(qs).slice(0, sc === 'all' ? 15 : 20);
+    if (!qs.length) { toast('В этой теме пока нет вопросов'); return; }
+    TS = { sid, sc, qs, i: 0, ans: [], pick: null };
+    go('#/tests/' + sid + '/run');
+  }
+  function vTestRun(s) {
+    if (!TS || TS.sid !== s.id) return vTests(s.id);
+    const n = TS.qs.length;
+    if (TS.i >= n) {
+      const wrong = TS.qs.map((q, i) => ({ q, a: TS.ans[i] })).filter(x => x.a !== x.q.b.a);
+      const sc = n - wrong.length;
+      return `<div class="fade"><div class="pagehead"><span class="ic">🏁</span><div><h2>Результат: ${sc} из ${n}</h2><small>${Math.round(sc / n * 100)}% верно</small></div></div>
+        <i class="bar big"><u style="width:${Math.round(sc / n * 100)}%"></u></i>
+        ${wrong.length ? `<div class="sec">Разбор ошибок</div>` + wrong.map(x => `<div class="qq"><div class="qt">${fmt(x.q.b.q)}</div><div class="qe b"><b>Ваш ответ:</b> ${fmt(x.q.b.o[x.a])}</div><div class="qe g"><b>Верно:</b> ${fmt(x.q.b.o[x.q.b.a])}. ${fmt(x.q.b.why)}</div><a class="tl" href="#/t/${x.q.o.s.id}/${x.q.o.t.id}?f=tests">Повторить тему «${esc(x.q.o.t.title)}»</a></div>`).join('') : '<div class="empty">Без ошибок. Отличная работа!</div>'}
+        <div class="tbtn"><button class="tb pri" data-act="tstart" data-s="${s.id}" data-sc="${TS.sc}">Пройти заново</button><button class="tb" data-act="tback" data-s="${s.id}">К темам</button></div></div>`;
+    }
+    const cur = TS.qs[TS.i], b = cur.b, ch = TS.pick;
+    return `<div class="fade"><div class="tprog">Вопрос ${TS.i + 1} из ${n}<i class="bar"><u style="width:${Math.round(TS.i / n * 100)}%"></u></i></div>
+      <div class="qq"><small class="qth">${esc(cur.o.t.title)}</small><div class="qt">${fmt(b.q)}</div>
+      ${b.o.map((t, j) => { let c = 'qo'; if (ch != null) c += j === b.a ? ' ok' : j === ch ? ' bad' : ' dim'; return `<button class="${c}" data-act="tans" data-o="${j}"${ch != null ? ' disabled' : ''}>${fmt(t)}</button>`; }).join('')}
+      ${ch != null ? `<div class="qe ${ch === b.a ? 'g' : 'b'}"><b>${ch === b.a ? 'Верно.' : 'Неверно.'}</b> ${fmt(b.why)}</div>` : ''}</div>
+      ${ch != null ? `<div class="tbtn"><button class="tb pri" data-act="tnext">${TS.i + 1 < n ? 'Дальше' : 'Результат'}</button></div>` : ''}</div>`;
+  }
+  function finishTest() {
+    const n = TS.qs.length, sc = TS.qs.filter((q, i) => TS.ans[i] === q.b.a).length;
+    if (TS.sc.startsWith('t:')) {
+      const o = TS.qs[0].o, best = st.quiz[o.key];
+      if (!best || sc >= best.s) { st.quiz[o.key] = { s: sc, n }; save(); }
+    }
+  }
+
+  /* ---------- фотографии к заметкам (IndexedDB) ---------- */
+  const IDB = {
+    db: null,
+    open() {
+      if (this.db) return Promise.resolve(this.db);
+      return new Promise((res, rej) => {
+        if (!window.indexedDB) return rej(new Error('no idb'));
+        const r = indexedDB.open('examnote', 1);
+        r.onupgradeneeded = () => { const d = r.result; const os = d.createObjectStore('photos', { keyPath: 'id', autoIncrement: true }); os.createIndex('k', 'k'); };
+        r.onsuccess = () => { this.db = r.result; res(this.db); };
+        r.onerror = () => rej(r.error);
+      });
+    },
+    tx(mode, fn) { return this.open().then(d => new Promise((res, rej) => { const t = d.transaction('photos', mode); const out = fn(t.objectStore('photos')); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); })); },
+    add(k, blob) { return this.tx('readwrite', os => os.add({ k, blob, at: Date.now() })); },
+    list(k) { return this.open().then(d => new Promise((res, rej) => { const q = d.transaction('photos').objectStore('photos').index('k').getAll(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); })); },
+    del(id) { return this.tx('readwrite', os => os.delete(id)); }
+  };
+  function shrink(file) {
+    return new Promise((res, rej) => {
+      const img = new Image(), u = URL.createObjectURL(file);
+      img.onload = () => {
+        const m = 1280, k = Math.min(1, m / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        c.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/jpeg', 0.82);
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); };
+      img.src = u;
+    });
+  }
+  let phUrls = [];
+  function loadPhotos(k) {
+    const box = $('#ph'); if (!box) return;
+    phUrls.forEach(u => URL.revokeObjectURL(u)); phUrls = [];
+    IDB.list(k).then(list => {
+      if (!$('#ph') || curKey !== k) return;
+      box.innerHTML = list.map(o => { const u = URL.createObjectURL(o.blob); phUrls.push(u); return `<div class="phi"><img src="${u}" alt="Фото к заметке" data-act="phview"><button data-act="phdel" data-id="${o.id}" aria-label="Удалить фото">×</button></div>`; }).join('');
+    }).catch(() => { box.innerHTML = '<small class="about">Фото недоступны в этом браузере.</small>'; });
+  }
 
   /* ---------- настройки и установка ---------- */
   let installEvt = null;
@@ -411,14 +418,14 @@
     const s = subjById(p[1]);
     if (r === 'search') { tab = 'search'; title = 'Поиск'; html = vSearch(); }
     else if (r === 'fav') { tab = 'fav'; title = 'Избранное'; html = vFav(); }
-    else if (r === 'timer') { tab = 'timer'; title = 'Таймер'; html = vTimer(); }
+    else if (r === 'tests') { tab = 'tests'; title = 'Тесты'; back = p[1] ? (p[2] === 'run' ? '#/tests/' + p[1] : '#/tests') : ''; html = vTests(p[1], p[2]); }
     else if (r === 'set') { tab = 'set'; title = 'Настройки'; html = vSet(); }
     else if (r === 's' && s) { title = s.name; back = '#/'; html = vSubject(s, p[2]); }
     else if (r === 'c' && s) { title = 'Шпаргалка'; back = '#/s/' + s.id; html = vCheat(s); }
     else if (r === 't' && s && byKey[p[1] + '/' + p[2]]) {
       const o = byKey[p[1] + '/' + p[2]];
-      title = s.name; tab = from === 'search' ? 'search' : from === 'fav' ? 'fav' : 'subj';
-      back = from === 'search' || from === 'fav' ? '#/' + from : from.startsWith('c-') ? '#/c/' + from.slice(2) : `#/s/${s.id}/${o.sec.id}`;
+      title = s.name; tab = from === 'search' ? 'search' : from === 'fav' ? 'fav' : from === 'tests' ? 'tests' : 'subj';
+      back = from === 'search' || from === 'fav' || from === 'tests' ? '#/' + from : from.startsWith('c-') ? '#/c/' + from.slice(2) : `#/s/${s.id}/${o.sec.id}`;
       html = vTopic(o, from);
     } else { html = vHome(); }
     if (r !== 't') { curKey = ''; if (r !== 'search') hlTerms = null; }
@@ -431,7 +438,7 @@
       const q = $('#q'); runSearch();
       q.addEventListener('input', () => { lastQ = q.value; runSearch(); });
     }
-    updTimer();
+    if (r === 't') { const o = byKey[p[1] + '/' + p[2]]; if (o) loadPhotos(o.key); }
     if (r === 't' && hlTerms) { hlWalk(view.querySelector('.body'), hlTerms); hlTerms = null; }
     else window.scrollTo(0, keep ? y : 0);
   }
@@ -439,10 +446,21 @@
   /* ---------- события ---------- */
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]'); if (!el) return;
+    if (el.tagName === 'A' && el.getAttribute('href') === '#') e.preventDefault();
     const a = el.dataset.act, d = el.dataset;
     if (a === 'hit') { hlTerms = norm(lastQ).split(/\s+/).filter(Boolean); return; }
     if (a === 'back') { go(d.to || '#/'); return; }
-    if (a === 'gotimer') { go('#/timer'); return; }
+    if (a === 'ssubj') { searchSubj = d.s; lastQ = ''; go('#/search'); return; }
+    if (a === 'sscope') { searchSubj = d.s; render(true); return; }
+    if (a === 'tstart') { startTest(d.s, d.sc); return; }
+    if (a === 'tback') { go('#/tests/' + d.s); return; }
+    if (a === 'tans') { if (TS && TS.pick == null) { TS.pick = Number(d.o); TS.ans[TS.i] = TS.pick; render(true); } return; }
+    if (a === 'tnext') { TS.i++; TS.pick = null; if (TS.i >= TS.qs.length) finishTest(); render(false); return; }
+    if (a === 'phdel') { if (confirm('Удалить фото?')) IDB.del(Number(d.id)).then(() => loadPhotos(curKey)); return; }
+    if (a === 'phview') {
+      const o = document.createElement('div'); o.className = 'lb'; o.innerHTML = '<img src="' + el.src + '" alt="">';
+      o.addEventListener('click', () => o.remove()); document.body.appendChild(o); return;
+    }
     if (a === 'sec') { go(`#/s/${d.s}/${d.sec}`); return; }
     if (a === 'copy') { copy(d.t); return; }
     if (a === 'smode') { searchMode = d.m; render(true); return; }
@@ -451,20 +469,6 @@
     if (a === 'fav') { toggle(st.favs, d.k); save(); toast(st.favs.includes(d.k) ? 'Добавлено в избранное' : 'Убрано из избранного'); render(true); return; }
     if (a === 'status') { if (d.v) st.status[d.k] = d.v; else delete st.status[d.k]; save(); render(true); return; }
     if (a === 'cycle') { const n = { '': 'review', review: 'done', done: '' }[stOf(d.k)]; if (n) st.status[d.k] = n; else delete st.status[d.k]; save(); toast(STL[n]); render(true); return; }
-    if (a === 'ans') {
-      const o = byKey[d.k]; if (!o) return;
-      const arr = qa[d.k] || (qa[d.k] = []);
-      if (arr[d.i] != null) return;
-      arr[d.i] = Number(d.o);
-      if (o.qs.every((b, i) => arr[i] != null)) {
-        const sc = o.qs.reduce((n, b, i) => n + (arr[i] === b.a ? 1 : 0), 0);
-        const best = st.quiz[d.k];
-        if (!best || sc >= best.s) st.quiz[d.k] = { s: sc, n: o.qs.length };
-        save();
-      }
-      render(true); return;
-    }
-    if (a === 'qreset') { qa[d.k] = []; render(true); return; }
     if (a === 'copyall') {
       const o = byKey[curKey]; if (!o) return;
       const lines = [o.t.title];
@@ -475,11 +479,6 @@
     if (a === 'hdrtheme') { const o = ['warm', 'light', 'dark']; st.theme = o[(o.indexOf(st.theme) + 1) % 3]; save(); applyTheme(); render(true); return; }
     if (a === 'fs') { st.fs = Math.max(14, Math.min(24, st.fs + Number(d.v))); save(); applyTheme(); render(true); return; }
     if (a === 'defshort') { st.defShort = !st.defShort; save(); render(true); return; }
-    if (a === 'pgo') { if (P.running) pPause(); else pStart(); render(true); return; }
-    if (a === 'preset') { pReset(); render(true); return; }
-    if (a === 'pskip') { pDone(); return; }
-    if (a === 'pmode') { P.mode = d.m; pReset(); render(true); return; }
-    if (a === 'pdur') { const k = d.m, lim = k === 'focus' ? [5, 90] : [1, 30]; P[k] = Math.max(lim[0], Math.min(lim[1], P[k] + Number(d.v))); if (!P.running && P.mode === k) P.left = null; save(); render(true); return; }
     if (a === 'install') { if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(true); }); } return; }
     if (a === 'export') { copy(JSON.stringify({ favs: st.favs, status: st.status, notes: st.notes, quiz: st.quiz })); return; }
     if (a === 'import') {
@@ -493,6 +492,12 @@
       return;
     }
     if (a === 'reset') { if (confirm('Сбросить статусы тем и результаты тестов?')) { st.status = {}; st.quiz = {}; save(); render(true); } }
+  });
+  view.addEventListener('change', e => {
+    if (e.target.id !== 'phin') return;
+    const k = curKey, files = Array.from(e.target.files || []);
+    Promise.all(files.map(f => shrink(f).then(b => IDB.add(k, b)))).then(() => { toast('Фото добавлено'); loadPhotos(k); }).catch(() => toast('Не удалось сохранить фото'));
+    e.target.value = '';
   });
   view.addEventListener('input', e => {
     if (e.target.classList.contains('nt')) { st.notes[e.target.dataset.k] = e.target.value; save(); }
