@@ -201,7 +201,7 @@
     const pr = progress(s._all), sp = progress(sec._all);
     return `<div class="fade"><div class="pagehead"><span class="ic">${s.icon}</span><div style="flex:1"><h2>${esc(s.name)}</h2><small>изучено ${pr.d} из ${pr.n}${pr.r ? ' · повторить ' + pr.r : ''} · ${pr.p}%</small></div></div>
       <i class="bar big"><u style="width:${pr.p}%"></u></i>
-      <div class="chips">${s.sections.map(x => { const p = progress(x._all); return `<button class="chip ${x.id === sec.id ? 'on' : ''}" data-act="sec" data-s="${s.id}" data-sec="${x.id}">${esc(x.name)} · ${p.d}/${p.n}</button>`; }).join('')}<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a><button class="chip cheat" data-act="ssubj" data-s="${s.id}">🔍 Поиск</button><a class="chip cheat" href="#/tests/${s.id}">📝 Тесты</a></div>
+      <div class="chips">${s.sections.map(x => { const p = progress(x._all); return `<button class="chip ${x.id === sec.id ? 'on' : ''}" data-act="sec" data-s="${s.id}" data-sec="${x.id}">${esc(x.name)} · ${p.d}/${p.n}</button>`; }).join('')}<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a>${s.id.startsWith('math') ? `<a class="chip cheat" href="#/g/${s.id}">📈 Графики</a>` : ''}<button class="chip cheat" data-act="ssubj" data-s="${s.id}">🔍 Поиск</button><a class="chip cheat" href="#/tests/${s.id}">📝 Тесты</a></div>
       <div class="secmeta">Раздел: изучено ${sp.d} из ${sp.n} (${sp.p}%)</div>
       <div class="list">${sec._all.map(o => rowHTML(o)).join('')}</div></div>`;
   }
@@ -438,6 +438,7 @@
     const s = subjById(p[1]);
     if (r === 'search') { tab = 'search'; title = 'Поиск'; html = vSearch(); }
     else if (r === 'fav') { tab = 'fav'; title = 'Избранное'; html = vFav(); }
+    else if (r === 'g' && s) { title = 'Графики'; back = '#/s/' + s.id; html = '<div id="gview"></div>'; }
     else if (r === 'tests') { tab = 'tests'; title = 'Тесты'; back = p[1] ? (p[2] === 'run' ? '#/tests/' + p[1] : '#/tests') : ''; html = vTests(p[1], p[2]); }
     else if (r === 'set') { tab = 'set'; title = 'Настройки'; html = vSet(); }
     else if (r === 's' && s) { title = s.name; back = '#/'; html = vSubject(s, p[2]); }
@@ -454,6 +455,7 @@
     $('#ttl').textContent = title;
     const b = $('#back'); b.hidden = !back; b.dataset.to = back;
     document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+    if (r === 'g' && EXN.graphs && $('#gview')) EXN.graphs.mount($('#gview'));
     if (r === 'search') {
       const q = $('#q'); runSearch();
       q.addEventListener('input', () => { lastQ = q.value; runSearch(); });
