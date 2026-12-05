@@ -282,3 +282,12 @@ textarea.nt{width:100%;min-height:90px;border-radius:12px;border:1px solid var(-
 
 .sbig{margin:10px 0 6px}
 .tlabel{font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:12px 2px 2px}
+.mkc{height:min(54vh,380px)}
+.mkr{display:flex;gap:8px;align-items:center;margin:8px 0}
+.mkr .mks{flex:1;min-width:0}
+.mkd{background:var(--card);border:1px solid var(--bd,rgba(0,0,0,.1));border-radius:12px;padding:10px 12px}
+.mkd p{margin:4px 0;font-size:.92rem;line-height:1.45}
+.mky{font-size:.78rem;color:var(--acc);font-weight:700}
+.mkt{font-weight:700}
+.mkl{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;font-size:.8rem;color:var(--mut)}
+.mkl i{display:inline-block;width:12px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}

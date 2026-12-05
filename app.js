@@ -216,13 +216,21 @@
 
   /* ---------- инструменты предмета ---------- */
   const MODEL_ORDER = ['cube', 'cuboid', 'prism', 'pyramid', 'cylinder', 'cone', 'sphere', 'cubesec', 'cubenet', 'pyrnet', 'tetra'];
-  let curModel = 'cube';
+  let curModel = 'cube', curMap = 'oleg';
   function toolsFor(s) {
     const t = [`<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a>`];
     if (s.id.startsWith('math')) { t.push(`<a class="chip cheat" href="#/g/${s.id}">📈 Графики</a>`); t.push(`<a class="chip cheat" href="#/m/${s.id}">🧊 3D-макеты</a>`); }
+    if (s.id === 'hist') t.push(`<a class="chip cheat" href="#/m/hist">🗺 Карты</a>`);
     return t.join('');
   }
+  function mountModel(el, id) { if (EXN.maps && EXN.maps.has(id)) EXN.maps.mount(el, id); else if (EXN.m3d) EXN.m3d.mount(el, id); }
   function vModels(s) {
+    if (s.id === 'hist') {
+      const O = EXN.maps.ORDER, SH = EXN.maps.SHORT; if (!EXN.maps.has(curMap)) curMap = O[0];
+      return `<div class="fade"><div class="pagehead"><span class="ic">🗺</span><div><h2>Карты</h2><small>кто, куда и на кого шёл: листайте шаги или нажмите Play</small></div></div>
+      <div class="chips">${O.map(k => `<button class="chip ${k === curMap ? 'on' : ''}" data-act="mdl" data-id="${k}">${esc(SH[k])}</button>`).join('')}</div>
+      <figure class="m3" id="mview" data-m="${curMap}"></figure></div>`;
+    }
     const M = (EXN.m3d && EXN.m3d.MODELS) || {};
     return `<div class="fade"><div class="pagehead"><span class="ic">🧊</span><div><h2>3D-макеты</h2><small>вращайте пальцем, меняйте параметры, смотрите сечения и развёртки</small></div></div>
       <div class="chips">${MODEL_ORDER.filter(k => M[k]).map(k => `<button class="chip ${k === curModel ? 'on' : ''}" data-act="mdl" data-id="${k}">${esc(M[k].title.split(':')[0])}</button>`).join('')}</div>
@@ -461,7 +469,7 @@
     const s = subjById(p[1]);
     if (r === 'search') { tab = 'search'; title = 'Поиск'; html = vSearch(); }
     else if (r === 'fav') { tab = 'fav'; title = 'Избранное'; html = vFav(); }
-    else if (r === 'm' && s) { title = '3D-макеты'; back = '#/s/' + s.id; html = vModels(s); }
+    else if (r === 'm' && s) { title = s.id === 'hist' ? 'Карты' : '3D-макеты'; back = '#/s/' + s.id; html = vModels(s); }
     else if (r === 'g' && s) { title = 'Графики'; back = '#/s/' + s.id; html = '<div id="gview"></div>'; }
     else if (r === 'tests') { tab = 'tests'; title = 'Тесты'; back = p[1] ? (p[2] === 'run' ? '#/tests/' + p[1] : '#/tests') : ''; html = vTests(p[1], p[2]); }
     else if (r === 'set') { tab = 'set'; title = 'Настройки'; html = vSet(); }
@@ -479,14 +487,14 @@
     $('#ttl').textContent = title;
     const b = $('#back'); b.hidden = !back; b.dataset.to = back;
     document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
-    if (r === 'm' && EXN.m3d && $('#mview')) EXN.m3d.mount($('#mview'), curModel);
+    if (r === 'm' && $('#mview')) mountModel($('#mview'), $('#mview').dataset.m);
     if (r === 'g' && EXN.graphs && $('#gview')) EXN.graphs.mount($('#gview'));
     if (r === 'search') {
       const q = $('#q'); runSearch();
       q.addEventListener('input', () => { lastQ = q.value; runSearch(); });
     }
     if (r === 't') loadPhotos();
-    if (r === 't' && EXN.m3d) document.querySelectorAll('.m3[data-m]').forEach(el => EXN.m3d.mount(el, el.dataset.m));
+    if (r === 't') document.querySelectorAll('.m3[data-m]').forEach(el => mountModel(el, el.dataset.m));
     if (r === 't' && hlTerms) { hlWalk(view.querySelector('.body'), hlTerms); hlTerms = null; }
     else window.scrollTo(0, keep ? y : 0);
   }
@@ -498,7 +506,7 @@
     const a = el.dataset.act, d = el.dataset;
     if (a === 'hit') { hlTerms = norm(lastQ).split(/\s+/).filter(Boolean); return; }
     if (a === 'back') { go(d.to || '#/'); return; }
-    if (a === 'mdl') { curModel = d.id; render(true); return; }
+    if (a === 'mdl') { if (EXN.maps && EXN.maps.has(d.id)) curMap = d.id; else curModel = d.id; render(true); return; }
     if (a === 'jump') { const t = document.getElementById(d.id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'ssubj') { searchSubj = d.s; lastQ = ''; go('#/search'); return; }
     if (a === 'sscope') { searchSubj = d.s; render(true); return; }
