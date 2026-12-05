@@ -216,15 +216,23 @@
 
   /* ---------- инструменты предмета ---------- */
   const MODEL_ORDER = ['cube', 'cuboid', 'prism', 'pyramid', 'cylinder', 'cone', 'sphere', 'cubesec', 'cubenet', 'pyrnet', 'tetra'];
-  let curModel = 'cube', curMap = 'oleg';
+  let curModel = 'cube', curMap = 'oleg', curBio = 'cell';
+  const BIO_ORDER = ['cell', 'nucleus', 'mito', 'chloro', 'dna', 'neuron', 'heart', 'organs'];
   function toolsFor(s) {
     const t = [`<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a>`];
     if (s.id.startsWith('math')) { t.push(`<a class="chip cheat" href="#/g/${s.id}">📈 Графики</a>`); t.push(`<a class="chip cheat" href="#/m/${s.id}">🧊 3D-макеты</a>`); }
+    if (s.id === 'bio') t.push(`<a class="chip cheat" href="#/m/bio">🧬 3D-модели</a>`);
     if (s.id === 'hist') t.push(`<a class="chip cheat" href="#/m/hist">🗺 Карты</a>`);
     return t.join('');
   }
   function mountModel(el, id) { if (EXN.maps && EXN.maps.has(id)) EXN.maps.mount(el, id); else if (EXN.m3d) EXN.m3d.mount(el, id); }
   function vModels(s) {
+    if (s.id === 'bio') {
+      const M = EXN.m3d.MODELS;
+      return `<div class="fade"><div class="pagehead"><span class="ic">🧬</span><div><h2>3D-модели</h2><small>вращайте, разрезайте, включайте слои и подсветку</small></div></div>
+      <div class="chips">${BIO_ORDER.filter(k => M[k]).map(k => `<button class="chip ${k === curBio ? 'on' : ''}" data-act="mdl" data-id="${k}">${esc(M[k].title.split(':')[0])}</button>`).join('')}</div>
+      <figure class="m3" id="mview" data-m="${curBio}"></figure></div>`;
+    }
     if (s.id === 'hist') {
       const O = EXN.maps.ORDER, SH = EXN.maps.SHORT; if (!EXN.maps.has(curMap)) curMap = O[0];
       return `<div class="fade"><div class="pagehead"><span class="ic">🗺</span><div><h2>Карты</h2><small>кто, куда и на кого шёл: листайте шаги или нажмите Play</small></div></div>
@@ -469,7 +477,7 @@
     const s = subjById(p[1]);
     if (r === 'search') { tab = 'search'; title = 'Поиск'; html = vSearch(); }
     else if (r === 'fav') { tab = 'fav'; title = 'Избранное'; html = vFav(); }
-    else if (r === 'm' && s) { title = s.id === 'hist' ? 'Карты' : '3D-макеты'; back = '#/s/' + s.id; html = vModels(s); }
+    else if (r === 'm' && s) { title = s.id === 'hist' ? 'Карты' : s.id === 'bio' ? '3D-модели' : '3D-макеты'; back = '#/s/' + s.id; html = vModels(s); }
     else if (r === 'g' && s) { title = 'Графики'; back = '#/s/' + s.id; html = '<div id="gview"></div>'; }
     else if (r === 'tests') { tab = 'tests'; title = 'Тесты'; back = p[1] ? (p[2] === 'run' ? '#/tests/' + p[1] : '#/tests') : ''; html = vTests(p[1], p[2]); }
     else if (r === 'set') { tab = 'set'; title = 'Настройки'; html = vSet(); }
@@ -506,7 +514,7 @@
     const a = el.dataset.act, d = el.dataset;
     if (a === 'hit') { hlTerms = norm(lastQ).split(/\s+/).filter(Boolean); return; }
     if (a === 'back') { go(d.to || '#/'); return; }
-    if (a === 'mdl') { if (EXN.maps && EXN.maps.has(d.id)) curMap = d.id; else curModel = d.id; render(true); return; }
+    if (a === 'mdl') { if (EXN.maps && EXN.maps.has(d.id)) curMap = d.id; else if (BIO_ORDER.includes(d.id)) curBio = d.id; else curModel = d.id; render(true); return; }
     if (a === 'jump') { const t = document.getElementById(d.id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'ssubj') { searchSubj = d.s; lastQ = ''; go('#/search'); return; }
     if (a === 'sscope') { searchSubj = d.s; render(true); return; }

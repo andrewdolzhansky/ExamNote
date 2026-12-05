@@ -332,7 +332,7 @@
     cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: cam.zoom }; } });
     cv.addEventListener('pointermove', e => {
       if (!ptrs.has(e.pointerId)) return; const p = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      if (ptrs.size === 1) { cam.yaw += (e.clientX - p[0]) * 0.011; cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + (e.clientY - p[1]) * 0.011)); dirty = true; }
+      if (ptrs.size === 1) { cam.yaw -= (e.clientX - p[0]) * 0.011; cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch - (e.clientY - p[1]) * 0.011)); dirty = true; }
       else if (pinch) { const [a, b] = [...ptrs.values()]; cam.zoom = Math.max(0.3, Math.min(2.6, pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d)); dirty = true; }
     });
     const end = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; };
