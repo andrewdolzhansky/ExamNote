@@ -11,6 +11,22 @@
   const rows = (...r) => r.filter(Boolean).map(x => `<div class="wr"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('');
   const PCOL = { E: '#4F7BD9', A: '#D9923A', F: '#C9833A', N: '#4FA36B', S: '#C2536B', O: '#8E5FC2' };
 
+  let BRD = null;
+  function borders() {
+    if (BRD) return BRD; BRD = {};
+    (W.BORD || '').split('\n').forEach(l => {
+      const i = l.indexOf('|'); if (i < 0) return; const iso = l.slice(0, i), rings = [];
+      l.slice(i + 1).split(';').forEach(r => {
+        r = r.trim(); if (!r) return;
+        if (r[0] === '@') rings.push(W.P.ISL[+r.slice(1)]); else if (r[0] === '#') rings.push(W.P[r.slice(1)]);
+        else rings.push(r.split(' ').map(p => p.split(',').map(Number)));
+      });
+      if (rings.length) { const bb = rings.map(g => g.reduce((a, p) => [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[2], p[0]), Math.max(a[3], p[1])], [1e9, 1e9, -1e9, -1e9])); BRD[iso] = { rings, bb }; }
+    });
+    return BRD;
+  }
+  const inRing = (g, x, y) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) { const a = g[i], b = g[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const inCountry = (iso, x, y) => { const c = borders()[iso]; return c && c.rings.some((g, i) => x >= c.bb[i][0] && x <= c.bb[i][2] && y >= c.bb[i][1] && y <= c.bb[i][3] && inRing(g, x, y)); };
   let DB = null;
   function build() {
     if (DB) return DB;
@@ -94,8 +110,14 @@
         if (on.ds) items.filter(o => o.k === 'desert').forEach(o => { ctx.fillStyle = dk ? 'rgba(220,170,80,.25)' : 'rgba(225,175,80,.38)'; ctx.beginPath(); ctx.ellipse(X(o.lon), Y(o.lat), rdeg(o.area) * s * 1.1, rdeg(o.area) * s * 0.8, 0, 0, 7); ctx.fill(); });
         if (on.lk) items.filter(o => o.k === 'lake').forEach(o => { const r = Math.max(2.5, rdeg(o.area) * s); ctx.fillStyle = dk ? '#4C86A8' : '#7DB4D6'; ctx.beginPath(); ctx.ellipse(X(o.lon), Y(o.lat), r * 1.25, r * 0.85, 0, 0, 7); ctx.fill(); });
         if (on.rv) items.filter(o => o.k === 'river').forEach(o => { ctx.strokeStyle = sel === o ? '#E0693F' : (dk ? '#5E9BC0' : '#4A8DBB'); ctx.lineWidth = sel === o ? 3.4 : 1.8; ctx.beginPath(); o.pts.forEach((p, i) => { const x = X(p[0]), y = Y(p[1]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke(); });
-      } else if (sel && sel.k === 'country') {
-        const r = Math.max(9, rdeg(sel.area) * s); ctx.fillStyle = 'rgba(224,105,63,.28)'; ctx.strokeStyle = '#E0693F'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(sel.lon), Y(sel.lat), r, 0, 7); ctx.fill(); ctx.stroke();
+      } else if (on.ct) {
+        const B = borders(), cs = db.byIso;
+        Object.keys(B).forEach(iso => {
+          const c = cs[iso]; if (!c) return; const isSel = sel && sel.iso === iso && sel.k === 'country';
+          ctx.fillStyle = isSel ? 'rgba(224,105,63,.62)' : PCOL[c.part] + (dk ? '55' : '66'); ctx.strokeStyle = isSel ? '#E0693F' : (dk ? 'rgba(240,225,200,.55)' : 'rgba(90,60,40,.55)'); ctx.lineWidth = isSel ? 2.6 : 0.9;
+          B[iso].rings.forEach(g => { pathPoly(g); ctx.fill(); ctx.stroke(); });
+        });
+        if (sel && sel.k === 'country' && !B[sel.iso]) { ctx.strokeStyle = '#E0693F'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X(sel.lon), Y(sel.lat), 11, 0, 7); ctx.stroke(); }
       }
       const pt = (o, col, r, shape) => {
         const x = X(o.lon), y = Y(o.lat); if (x < -20 || x > Wd + 20 || y < -20 || y > Hd + 20) return [x, y];
@@ -108,7 +130,7 @@
         if (on.cy) sorted('city').sort((a, b) => b.pop - a.pop).forEach(o => { if (o.pop < 1 && s < 5) return; if (o.pop < 3 && s < 3) return; if (o.pop < 6 && s < 2) return; const p = pt(o, dk ? '#CBBBA6' : '#7A6A5A', 3, 'sq'); label(p[0], p[1] - 10, o.name, ink, 10.5, false); });
         if (on.ct) {
           const cs = sorted('country').sort((a, b) => b.area - a.area);
-          cs.forEach(o => { pt(o, PCOL[o.part], 4.6 + (o.area > 1000 ? 1.4 : 0)); });
+          const B = borders(); cs.forEach(o => { if (B[o.iso]) { if (sel === o) return; ctx.fillStyle = dk ? '#F1E5D8' : '#4A3A2E'; ctx.beginPath(); ctx.arc(X(o.lon), Y(o.lat), 2, 0, 7); ctx.fill(); } else pt(o, PCOL[o.part], 3.8); });
           cs.forEach(o => { const x = X(o.lon), y = Y(o.lat); if (s < 1.5 && o.area < 1000) return; if (s < 3 && o.area < 100) return; label(x, y - 11, o.name, ink, o.area > 1000 ? 12 : 11, true); });
         }
       } else {
@@ -129,7 +151,7 @@
     function frame() { if (!cv.isConnected) { window.removeEventListener('resize', resize); return; } if (dirty && Wd > 10) { dirty = false; draw(); } raf = requestAnimationFrame(frame); }
     function select(o, fly) {
       sel = o; cardEl.innerHTML = card(o, db); if (fly) setTimeout(() => cardEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50);
-      if (fly) { view.cx = o.lon; view.cy = o.lat; const need = o.k === 'country' ? Math.max(3, Math.min(14, 40 / Math.max(2, rdeg(o.area) * 2)) ) : o.k === 'river' || o.k === 'range' || o.k === 'ocean' ? 3 : 6; if (sc() < need) view.z = need / (Wd / 360); }
+      if (fly) { view.cx = o.lon; view.cy = o.lat; const bb = o.k === 'country' && borders()[o.iso]; if (bb) { const b = bb.bb.reduce((a, r) => [Math.min(a[0], r[0]), Math.min(a[1], r[1]), Math.max(a[2], r[2]), Math.max(a[3], r[3])], [1e9, 1e9, -1e9, -1e9]); view.cx = (b[0] + b[2]) / 2; view.cy = (b[1] + b[3]) / 2; o._need = Math.max(2.5, Math.min(20, Math.min(Wd / (b[2] - b[0] + 4), Hd / (b[3] - b[1] + 4)))); } const need = o.k === 'country' ? (o._need || 6) : o.k === 'river' || o.k === 'range' || o.k === 'ocean' ? 3 : 6; if (sc() < need) view.z = need / (Wd / 360); }
       dirty = true;
     }
     function hit(mx, my) {
@@ -140,6 +162,10 @@
         else { d = Math.hypot(mx - X(o.lon), my - Y(o.lat)); const lim = o.k === 'range' || o.k === 'ocean' || o.k === 'sea' ? 36 : o.k === 'desert' ? Math.max(20, rdeg(o.area) * sc() * 0.8) : 20; if (d > lim) d = 1e9; else if (o.k === 'range' || o.k === 'ocean' || o.k === 'sea' || o.k === 'desert') d += 8; }
         if (d < bd) { bd = d; best = o; }
       });
+      if (mode === 'pol' && on.ct && (!best || bd > 12 || best.k === 'country' && !borders()[best.iso] === false)) {
+        const lon = (mx - Wd / 2) / sc() + view.cx, lat = view.cy - (my - Hd / 2) / sc();
+        const hitIso = Object.keys(borders()).find(iso => inCountry(iso, lon, lat)); if (hitIso && db.byIso[hitIso] && (!best || bd > 12)) return db.byIso[hitIso];
+      }
       return best;
     }
     // поиск
