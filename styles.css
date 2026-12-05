@@ -306,3 +306,23 @@ textarea.nt{width:100%;min-height:90px;border-radius:12px;border:1px solid var(-
 .wk{color:var(--acc);font-size:.8rem;font-weight:700;margin-bottom:6px}
 .wr{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid rgba(0,0,0,.08);font-size:.92rem}
 .wr span{color:var(--mut)}.wr b{text-align:right}
+.etabs{overflow-x:auto;flex-wrap:nowrap;margin-bottom:10px}.etabs .chip{white-space:nowrap}
+.eth{font-size:.88rem;color:var(--mut);margin:6px 2px}
+.etg{display:grid;gap:5px}
+.etr{display:grid;grid-template-columns:74px repeat(3,1fr);gap:5px;align-items:stretch}
+.etr>b{font-size:.72rem;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut)}
+.etc{padding:8px 4px;border-radius:10px;border:1.5px solid rgba(0,0,0,.12);background:var(--card);color:inherit;font-size:.68rem;line-height:1.25;min-height:54px}
+.etc.on{border-color:var(--acc);background:rgba(224,105,63,.14);font-weight:700}
+.etd{background:var(--card);border:1px solid rgba(0,0,0,.1);border-radius:14px;padding:12px 14px;margin-top:10px}
+.etn{font-weight:800;font-size:1.15rem}.etru{color:var(--acc);font-size:.82rem;font-weight:700;margin-bottom:6px}
+.etf{display:flex;gap:8px;padding:6px 0;border-top:1px solid rgba(0,0,0,.08);font-size:.95rem;font-weight:600}
+.etf span{width:20px;font-weight:800}.etf .p{color:#2E8B57}.etf .m{color:#C0392B}.etf .q{color:#2F6FD0}
+.etl{font-size:.72rem;color:var(--mut);font-weight:700;margin-top:8px;text-transform:uppercase}
+.etx{font-weight:600}.etx small{display:block;color:var(--mut);font-weight:400}
+.ett{border:1px solid rgba(0,0,0,.1);border-radius:12px;overflow:hidden;background:var(--card)}
+.etr2{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;padding:9px 10px;border-top:1px solid rgba(0,0,0,.07);font-size:.82rem}
+.etr2.h{background:rgba(224,105,63,.12);font-size:.74rem;border-top:0}
+.etr2 .f{font-weight:700}
+.etr2.irr{grid-template-columns:1fr 1.2fr 1.2fr 1.3fr}.etr2.irr.hid .v{color:transparent;background:rgba(0,0,0,.08);border-radius:6px;user-select:none}.etr2.irr.hid.open .v{color:inherit;background:none}
+.eopt{display:block;width:100%;margin:6px 0;text-align:left}.eopt.ok{border-color:#2E8B57;background:rgba(46,139,87,.15)}.eopt.bad{border-color:#C0392B;background:rgba(192,57,43,.14)}
+.eres{margin-top:8px;font-size:.92rem}
