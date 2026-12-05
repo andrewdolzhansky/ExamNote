@@ -221,6 +221,7 @@
   function toolsFor(s) {
     const t = [`<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a>`];
     if (s.id.startsWith('math')) { t.push(`<a class="chip cheat" href="#/g/${s.id}">📈 Графики</a>`); t.push(`<a class="chip cheat" href="#/m/${s.id}">🧊 3D-макеты</a>`); }
+    if (s.id === 'geo') { t.push(`<a class="chip cheat" href="#/w/geo/pol">🌍 Политическая карта</a>`); t.push(`<a class="chip cheat" href="#/w/geo/phys">⛰ Физическая карта</a>`); }
     if (s.id === 'bio') t.push(`<a class="chip cheat" href="#/m/bio">🧬 3D-модели</a>`);
     if (s.id === 'hist') t.push(`<a class="chip cheat" href="#/m/hist">🗺 Карты</a>`);
     return t.join('');
@@ -478,6 +479,7 @@
     if (r === 'search') { tab = 'search'; title = 'Поиск'; html = vSearch(); }
     else if (r === 'fav') { tab = 'fav'; title = 'Избранное'; html = vFav(); }
     else if (r === 'm' && s) { title = s.id === 'hist' ? 'Карты' : s.id === 'bio' ? '3D-модели' : '3D-макеты'; back = '#/s/' + s.id; html = vModels(s); }
+    else if (r === 'w' && s) { title = p[2] === 'phys' ? 'Физическая карта' : 'Политическая карта'; back = '#/s/' + s.id; html = `<div class="fade"><div class="pagehead"><span class="ic">${p[2] === 'phys' ? '⛰' : '🌍'}</span><div><h2>${title}</h2><small>${p[2] === 'phys' ? 'горы, реки, моря, озёра: нажмите или найдите' : 'страны и города: нажмите или найдите'}</small></div></div><div id="wview"></div></div>`; }
     else if (r === 'g' && s) { title = 'Графики'; back = '#/s/' + s.id; html = '<div id="gview"></div>'; }
     else if (r === 'tests') { tab = 'tests'; title = 'Тесты'; back = p[1] ? (p[2] === 'run' ? '#/tests/' + p[1] : '#/tests') : ''; html = vTests(p[1], p[2]); }
     else if (r === 'set') { tab = 'set'; title = 'Настройки'; html = vSet(); }
@@ -496,6 +498,7 @@
     const b = $('#back'); b.hidden = !back; b.dataset.to = back;
     document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
     if (r === 'm' && $('#mview')) mountModel($('#mview'), $('#mview').dataset.m);
+    if (r === 'w' && EXN.world && $('#wview')) EXN.world.mount($('#wview'), p[2]);
     if (r === 'g' && EXN.graphs && $('#gview')) EXN.graphs.mount($('#gview'));
     if (r === 'search') {
       const q = $('#q'); runSearch();
