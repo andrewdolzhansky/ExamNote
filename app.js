@@ -155,6 +155,7 @@
       case 'r': return `<div class="box rule"><b>Правило</b><span>${fmt(b.x)}</span></div>`;
       case 'e': return `<div class="box ex"><b>Пример</b><span>${fmt(b.x)}</span></div>`;
       case 'w': return '';
+      case 'm': return `<figure class="m3" data-m="${esc(b.id)}"></figure>${b.x ? `<p class="m3cap">${fmt(b.x)}</p>` : ''}`;
       case 'x': return `<div class="box steps"><b>Разбор: ${fmt(b.x)}</b><ol>${b.steps.map(s => `<li>${fmt(s)}</li>`).join('')}</ol></div>`;
       case 'l': return `<ul>${b.x.map(i => `<li>${fmt(i)}</li>`).join('')}</ul>`;
       case 'f': return `<div class="fm"><div class="fx"><span class="ft">${fmt(b.x)}</span>${b.c ? `<small>${fmt(b.c)}</small>` : ''}</div><button class="cp" data-act="copy" data-t="${esc(toPlain(b.x))}" aria-label="Копировать формулу">⧉</button></div>`;
@@ -188,9 +189,9 @@
       <p class="note">Номера заданий, объёмы и баллы сверяйте со спецификацией ФИПИ (fipi.ru) на текущий год.</p></div>`;
   }
 
-  function rowHTML(o, from) {
+  function rowHTML(o, from, showSec) {
     const s = stOf(o.key), fv = st.favs.includes(o.key), qz = st.quiz[o.key];
-    const sub = [from ? o.s.name + ' · ' + o.sec.name : '', o.subs.length ? o.subs.length + ' подтем' + (o.subs.length === 1 ? 'а' : o.subs.length < 5 ? 'ы' : '') : '', qz ? 'тест ' + qz.s + '/' + qz.n : ''].filter(Boolean).join(' · ');
+    const sub = [from ? o.s.name + ' · ' + o.sec.name : showSec ? o.sec.name : '', o.subs.length ? o.subs.length + ' подтем' + (o.subs.length === 1 ? 'а' : o.subs.length < 5 ? 'ы' : '') : '', qz ? 'тест ' + qz.s + '/' + qz.n : ''].filter(Boolean).join(' · ');
     return `<div class="row"><button class="stt s-${s || 'none'}" data-act="cycle" data-k="${o.key}" aria-label="Статус: ${STL[s]}" title="${STL[s]}">${s === 'done' ? '✓' : s === 'review' ? '↻' : ''}</button>
       <a href="#/t/${o.s.id}/${o.t.id}${from ? '?f=' + from : ''}">${esc(o.t.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</a>
       <button class="st ${fv ? 'on' : ''}" data-act="fav" data-k="${o.key}" aria-label="В избранное">${fv ? '★' : '☆'}</button></div>`;
@@ -201,9 +202,31 @@
     const pr = progress(s._all), sp = progress(sec._all);
     return `<div class="fade"><div class="pagehead"><span class="ic">${s.icon}</span><div style="flex:1"><h2>${esc(s.name)}</h2><small>изучено ${pr.d} из ${pr.n}${pr.r ? ' · повторить ' + pr.r : ''} · ${pr.p}%</small></div></div>
       <i class="bar big"><u style="width:${pr.p}%"></u></i>
-      <div class="chips">${s.sections.map(x => { const p = progress(x._all); return `<button class="chip ${x.id === sec.id ? 'on' : ''}" data-act="sec" data-s="${s.id}" data-sec="${x.id}">${esc(x.name)} · ${p.d}/${p.n}</button>`; }).join('')}<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a>${s.id.startsWith('math') ? `<a class="chip cheat" href="#/g/${s.id}">📈 Графики</a>` : ''}<button class="chip cheat" data-act="ssubj" data-s="${s.id}">🔍 Поиск</button><a class="chip cheat" href="#/tests/${s.id}">📝 Тесты</a></div>
+      <div class="sbox sbig"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input id="ssq" type="search" data-s="${s.id}" placeholder="Поиск по предмету…" autocomplete="off"></div>
+      <div id="sres" hidden></div>
+      <div id="schap">
+      <div class="tlabel">Инструменты</div>
+      <div class="chips">${toolsFor(s)}</div>
+      <div class="tlabel">Разделы</div>
+      <div class="chips">${s.sections.map(x => { const p = progress(x._all); return `<button class="chip ${x.id === sec.id ? 'on' : ''}" data-act="sec" data-s="${s.id}" data-sec="${x.id}">${esc(x.name)} · ${p.d}/${p.n}</button>`; }).join('')}</div>
       <div class="secmeta">Раздел: изучено ${sp.d} из ${sp.n} (${sp.p}%)</div>
-      <div class="list">${sec._all.map(o => rowHTML(o)).join('')}</div></div>`;
+      <div class="list">${sec._all.map(o => rowHTML(o)).join('')}</div></div></div>`;
+  }
+
+  /* ---------- инструменты предмета ---------- */
+  const MODEL_ORDER = ['cube', 'cuboid', 'prism', 'pyramid', 'cylinder', 'cone', 'sphere', 'cubesec', 'cubenet', 'pyrnet', 'tetra'];
+  let curModel = 'cube';
+  function toolsFor(s) {
+    const t = [`<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a>`];
+    if (s.id.startsWith('math')) { t.push(`<a class="chip cheat" href="#/g/${s.id}">📈 Графики</a>`); t.push(`<a class="chip cheat" href="#/m/${s.id}">🧊 3D-макеты</a>`); }
+    return t.join('');
+  }
+  function vModels(s) {
+    const M = (EXN.m3d && EXN.m3d.MODELS) || {};
+    return `<div class="fade"><div class="pagehead"><span class="ic">🧊</span><div><h2>3D-макеты</h2><small>вращайте пальцем, меняйте параметры, смотрите сечения и развёртки</small></div></div>
+      <div class="chips">${MODEL_ORDER.filter(k => M[k]).map(k => `<button class="chip ${k === curModel ? 'on' : ''}" data-act="mdl" data-id="${k}">${esc(M[k].title.split(':')[0])}</button>`).join('')}</div>
+      <figure class="m3" id="mview" data-m="${curModel}"></figure></div>`;
   }
 
   function vCheat(s) {
@@ -438,6 +461,7 @@
     const s = subjById(p[1]);
     if (r === 'search') { tab = 'search'; title = 'Поиск'; html = vSearch(); }
     else if (r === 'fav') { tab = 'fav'; title = 'Избранное'; html = vFav(); }
+    else if (r === 'm' && s) { title = '3D-макеты'; back = '#/s/' + s.id; html = vModels(s); }
     else if (r === 'g' && s) { title = 'Графики'; back = '#/s/' + s.id; html = '<div id="gview"></div>'; }
     else if (r === 'tests') { tab = 'tests'; title = 'Тесты'; back = p[1] ? (p[2] === 'run' ? '#/tests/' + p[1] : '#/tests') : ''; html = vTests(p[1], p[2]); }
     else if (r === 'set') { tab = 'set'; title = 'Настройки'; html = vSet(); }
@@ -455,12 +479,14 @@
     $('#ttl').textContent = title;
     const b = $('#back'); b.hidden = !back; b.dataset.to = back;
     document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+    if (r === 'm' && EXN.m3d && $('#mview')) EXN.m3d.mount($('#mview'), curModel);
     if (r === 'g' && EXN.graphs && $('#gview')) EXN.graphs.mount($('#gview'));
     if (r === 'search') {
       const q = $('#q'); runSearch();
       q.addEventListener('input', () => { lastQ = q.value; runSearch(); });
     }
     if (r === 't') loadPhotos();
+    if (r === 't' && EXN.m3d) document.querySelectorAll('.m3[data-m]').forEach(el => EXN.m3d.mount(el, el.dataset.m));
     if (r === 't' && hlTerms) { hlWalk(view.querySelector('.body'), hlTerms); hlTerms = null; }
     else window.scrollTo(0, keep ? y : 0);
   }
@@ -472,6 +498,7 @@
     const a = el.dataset.act, d = el.dataset;
     if (a === 'hit') { hlTerms = norm(lastQ).split(/\s+/).filter(Boolean); return; }
     if (a === 'back') { go(d.to || '#/'); return; }
+    if (a === 'mdl') { curModel = d.id; render(true); return; }
     if (a === 'jump') { const t = document.getElementById(d.id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'ssubj') { searchSubj = d.s; lastQ = ''; go('#/search'); return; }
     if (a === 'sscope') { searchSubj = d.s; render(true); return; }
@@ -523,6 +550,16 @@
     e.target.value = '';
   });
   view.addEventListener('input', e => {
+    if (e.target.id === 'ssq') {
+      const sj = subjById(e.target.dataset.s), terms = norm(e.target.value).split(' ').filter(Boolean), box = $('#sres'), chap = $('#schap');
+      if (!sj || !box || !chap) return;
+      if (!terms.length) { box.hidden = true; chap.hidden = false; return; }
+      const hits = sj._all.filter(o => terms.every(w => o.all.includes(w)))
+        .map(o => ({ o, sc: terms.reduce((n, w) => n + (o.nt.includes(w) ? 5 : 0), 0) })).sort((a, b) => b.sc - a.sc).slice(0, 40);
+      box.hidden = false; chap.hidden = true;
+      box.innerHTML = hits.length ? `<div class="secmeta">Найдено тем: ${hits.length}</div><div class="list">${hits.map(x => rowHTML(x.o, '', true)).join('')}</div>` : '<div class="empty">В этом предмете ничего не найдено.</div>';
+      return;
+    }
     if (e.target.classList.contains('nt')) { st.notes[e.target.dataset.k] = e.target.value; save(); }
   });
   document.addEventListener('keydown', e => {
