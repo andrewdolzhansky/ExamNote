@@ -221,6 +221,7 @@
   function toolsFor(s) {
     const t = [`<a class="chip cheat" href="#/c/${s.id}">📋 Шпаргалка</a>`];
     if (s.id.startsWith('math')) { t.push(`<a class="chip cheat" href="#/g/${s.id}">📈 Графики</a>`); t.push(`<a class="chip cheat" href="#/m/${s.id}">🧊 3D-макеты</a>`); }
+    if (s.id === 'chem') { t.push(`<a class="chip cheat" href="#/k/chem/pt">🧪 Таблица Менделеева</a>`); t.push(`<a class="chip cheat" href="#/k/chem/sol">💧 Растворимость</a>`); t.push(`<a class="chip cheat" href="#/k/chem/ser">⚡ Ряд напряжений</a>`); t.push(`<a class="chip cheat" href="#/k/chem/qual">🔍 Кач. реакции</a>`); }
     if (s.id === 'eng') { t.push(`<a class="chip cheat" href="#/e/eng/tenses">📊 Времена и грамматика</a>`); t.push(`<a class="chip cheat" href="#/e/eng/irreg">📝 Неправильные глаголы</a>`); t.push(`<a class="chip cheat" href="#/e/eng/drill">🎯 Тренажёр</a>`); }
     if (s.id === 'geo') { t.push(`<a class="chip cheat" href="#/w/geo/pol">🌍 Политическая карта</a>`); t.push(`<a class="chip cheat" href="#/w/geo/phys">⛰ Физическая карта</a>`); }
     if (s.id === 'bio') t.push(`<a class="chip cheat" href="#/m/bio">🧬 3D-модели</a>`);
@@ -480,6 +481,7 @@
     if (r === 'search') { tab = 'search'; title = 'Поиск'; html = vSearch(); }
     else if (r === 'fav') { tab = 'fav'; title = 'Избранное'; html = vFav(); }
     else if (r === 'm' && s) { title = s.id === 'hist' ? 'Карты' : s.id === 'bio' ? '3D-модели' : '3D-макеты'; back = '#/s/' + s.id; html = vModels(s); }
+    else if (r === 'k' && s) { title = 'Химия: таблицы'; back = '#/s/' + s.id; html = '<div class="fade"><div class="pagehead"><span class="ic">🧪</span><div><h2>Химия: таблицы</h2><small>Менделеев, растворимость, ряд напряжений, качественные реакции</small></div></div><div id="kview"></div></div>'; }
     else if (r === 'e' && s) { title = 'Английский: таблицы'; back = '#/s/' + s.id; html = '<div class="fade"><div class="pagehead"><span class="ic">📊</span><div><h2>Английский: таблицы</h2><small>времена, пассив, условные, косвенная речь, глаголы</small></div></div><div id="eview"></div></div>'; }
     else if (r === 'w' && s) { title = p[2] === 'phys' ? 'Физическая карта' : 'Политическая карта'; back = '#/s/' + s.id; html = `<div class="fade"><div class="pagehead"><span class="ic">${p[2] === 'phys' ? '⛰' : '🌍'}</span><div><h2>${title}</h2><small>${p[2] === 'phys' ? 'горы, реки, моря, озёра: нажмите или найдите' : 'страны и города: нажмите или найдите'}</small></div></div><div id="wview"></div></div>`; }
     else if (r === 'g' && s) { title = 'Графики'; back = '#/s/' + s.id; html = '<div id="gview"></div>'; }
@@ -500,6 +502,7 @@
     const b = $('#back'); b.hidden = !back; b.dataset.to = back;
     document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
     if (r === 'm' && $('#mview')) mountModel($('#mview'), $('#mview').dataset.m);
+    if (r === 'k' && EXN.chem && $('#kview')) EXN.chem.mount($('#kview'), p[2]);
     if (r === 'e' && EXN.eng && $('#eview')) EXN.eng.mount($('#eview'), p[2]);
     if (r === 'w' && EXN.world && $('#wview')) EXN.world.mount($('#wview'), p[2]);
     if (r === 'g' && EXN.graphs && $('#gview')) EXN.graphs.mount($('#gview'));
