@@ -227,6 +227,7 @@
     if (s.id === 'phys') t.push(`<a class="chip cheat" href="#/p/phys/proj">⚛️ Модели и симуляции</a>`);
     if (s.id === 'inf') t.push(`<a class="chip cheat" href="#/i/inf/py">🐍 Python и инструменты</a>`);
     if (s.id === 'rus') t.push(`<a class="chip cheat" href="#/r/rus/ud">🔊 Ударения и паронимы</a>`);
+    if (s.id === 'lit') t.push(`<a class="chip cheat" href="#/l/lit/tl">🕰 Хронология и тренажёр</a>`);
     if (s.id === 'bio') t.push(`<a class="chip cheat" href="#/m/bio">🧬 3D-модели</a>`);
     if (s.id === 'hist') t.push(`<a class="chip cheat" href="#/m/hist">🗺 Карты</a>`);
     return t.join('');
@@ -489,6 +490,7 @@
     else if (r === 'p' && s) { title = 'Физика: модели'; back = '#/s/' + s.id; html = '<div class="fade"><div class="pagehead"><span class="ic">⚛️</span><div><h2>Модели и симуляции</h2><small>меняйте параметры — формулы и ответ пересчитываются</small></div></div><div id="pview"></div></div>'; }
     else if (r === 'i' && s) { title = 'Информатика: инструменты'; back = '#/s/' + s.id; html = '<div class="fade"><div class="pagehead"><span class="ic">💻</span><div><h2>Информатика: инструменты</h2><small>Python-редактор, системы счисления, таблицы истинности</small></div></div><div id="iview"></div></div>'; }
     else if (r === 'r' && s) { title = 'Русский: тренажёры'; back = '#/s/' + s.id; html = '<div class="fade"><div class="pagehead"><span class="ic">📖</span><div><h2>Русский: тренажёры</h2><small>ударения (задание 4), паронимы (задание 5), словарь</small></div></div><div id="rview"></div></div>'; }
+    else if (r === 'l' && s) { title = 'Литература: инструменты'; back = '#/s/' + s.id; html = '<div class="fade"><div class="pagehead"><span class="ic">📚</span><div><h2>Литература</h2><small>хронология произведений и тренажёр «автор — книга — герой — эпоха»</small></div></div><div id="lview"></div></div>'; }
     else if (r === 'w' && s) { title = p[2] === 'phys' ? 'Физическая карта' : 'Политическая карта'; back = '#/s/' + s.id; html = `<div class="fade"><div class="pagehead"><span class="ic">${p[2] === 'phys' ? '⛰' : '🌍'}</span><div><h2>${title}</h2><small>${p[2] === 'phys' ? 'горы, реки, моря, озёра: нажмите или найдите' : 'страны и города: нажмите или найдите'}</small></div></div><div id="wview"></div></div>`; }
     else if (r === 'g' && s) { title = 'Графики'; back = '#/s/' + s.id; html = '<div id="gview"></div>'; }
     else if (r === 'tests') { tab = 'tests'; title = 'Тесты'; back = p[1] ? (p[2] === 'run' ? '#/tests/' + p[1] : '#/tests') : ''; html = vTests(p[1], p[2]); }
@@ -511,6 +513,7 @@
     if (r === 'p' && EXN.phys && $('#pview')) EXN.phys.mount($('#pview'), p[2] === 'phys' ? p[3] : p[2]);
     if (r === 'i' && EXN.inf && $('#iview')) EXN.inf.mount($('#iview'), p[2]);
     if (r === 'r' && EXN.rus && $('#rview')) EXN.rus.mount($('#rview'), p[2]);
+    if (r === 'l' && EXN.lit && $('#lview')) EXN.lit.mount($('#lview'), p[2]);
     if (r === 'k' && EXN.chem && $('#kview')) EXN.chem.mount($('#kview'), p[2]);
     if (r === 'e' && EXN.eng && $('#eview')) EXN.eng.mount($('#eview'), p[2]);
     if (r === 'w' && EXN.world && $('#wview')) EXN.world.mount($('#wview'), p[2]);

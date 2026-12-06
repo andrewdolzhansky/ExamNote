@@ -370,3 +370,6 @@ textarea.nt{width:100%;min-height:90px;border-radius:12px;border:1px solid var(-
 .ropt.good{border-color:var(--ok);background:rgba(79,154,95,.18)}.ropt.bad{border-color:#d44;background:rgba(220,60,60,.14)}
 .rbt{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.blank{border-bottom:2px solid var(--acc);padding:0 8px}
 .stx{color:var(--acc);font-weight:800}.rlist{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.rw{padding:6px 10px;border-radius:10px;background:var(--soft);font-size:1rem}
+/* literature */
+.ltl{display:grid;gap:6px;margin-top:10px}.lti{display:flex;gap:12px;padding:8px 10px;border-radius:12px;background:var(--card);border:1px solid var(--line);align-items:center}
+.lty{min-width:48px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}.lti small{color:var(--mut)}
