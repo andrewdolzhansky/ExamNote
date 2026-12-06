@@ -30,42 +30,85 @@
     c.fillText(xl, W - 80, y0 + 26); c.fillText(yl, x0 + 6, 20);
   }
 
+  // ---------- общий ползунок времени ----------
+  function timeCtl(S, jumps, onSeek) {
+    const d = document.createElement('div'); d.className = 'ptm';
+    d.innerHTML = `<div class="ptr"><button class="chip on ptp">⏸ Пауза</button><b class="ptv"></b></div><input class="pts" type="range" min="0" max="1" step="0.001" value="0"><div class="ptj"></div>`;
+    S.cv.after(d);
+    const btn = d.querySelector('.ptp'), sl = d.querySelector('.pts'), val = d.querySelector('.ptv'), jb = d.querySelector('.ptj');
+    const C = { playing: true, t: 0, max: 1, set(t, max) { if (max !== undefined) { C.max = max; sl.max = max; } C.t = t; sl.value = t; val.textContent = 't = ' + f2(t, 2) + ' с'; } };
+    btn.onclick = () => { if (!C.playing && C.t >= C.max - 1e-6) { C.set(0); } C.playing = !C.playing; btn.textContent = C.playing ? '⏸ Пауза' : '▶ Играть'; };
+    sl.oninput = () => { C.playing = false; btn.textContent = '▶ Играть'; C.set(+sl.value); onSeek && onSeek(); };
+    (jumps || []).forEach(j => { const b2 = document.createElement('button'); b2.className = 'chip'; b2.textContent = j[0]; b2.onclick = () => { C.playing = false; btn.textContent = '▶ Играть'; C.set(Math.min(j[1](), C.max)); onSeek && onSeek(); }; jb.appendChild(b2); });
+    C.stop = () => { C.playing = false; btn.textContent = '↻ Сначала'; };
+    return C;
+  }
+
   // ---------- Бросок ----------
   function proj(root) {
-    const S = shell(root, { sliders: [{ k: 'v', l: 'Скорость v₀', min: 1, max: 40, step: 1, v: 20, u: 'м/с' }, { k: 'a', l: 'Угол α', min: 0, max: 90, step: 1, v: 45, u: '°' }, { k: 'h', l: 'Высота h₀', min: 0, max: 30, step: 1, v: 0, u: 'м' }], onchange: () => { t0 = 0; } });
-    let t0 = 0; const g = 9.8, { ctx: c, cv, P } = S;
-    const calc = () => { const a = P.a * Math.PI / 180, vx = P.v * Math.cos(a), vy = P.v * Math.sin(a); const T = (vy + Math.sqrt(vy * vy + 2 * g * P.h)) / g; return { vx, vy, T, L: vx * T, H: P.h + vy * vy / (2 * g) }; };
-    btn(S, '↻ Повторить', () => { t0 = 0; });
-    loop(S, dt => {
-      const r = calc(); t0 = Math.min(t0 + 0.016, r.T);
+    const g = 9.8; let TC;
+    const S = shell(root, { sliders: [{ k: 'v', l: 'Скорость v₀', min: 1, max: 40, step: 1, v: 20, u: 'м/с' }, { k: 'a', l: 'Угол α', min: 0, max: 90, step: 1, v: 45, u: '°' }, { k: 'h', l: 'Высота h₀', min: 0, max: 30, step: 1, v: 0, u: 'м' }], onchange: () => { const r = calc(); TC.set(0, r.T); TC.playing = true; TC.btnReset(); } });
+    const { ctx: c, cv, P } = S;
+    const calc = () => { const a = P.a * Math.PI / 180, vx = P.v * Math.cos(a), vy = P.v * Math.sin(a); const T = (vy + Math.sqrt(vy * vy + 2 * g * P.h)) / g; return { vx, vy, T, L: vx * T, H: P.h + vy * vy / (2 * g), tt: vy / g }; };
+    TC = timeCtl(S, [['▲ верхняя точка', () => calc().tt], ['⤓ момент падения', () => calc().T], ['⟲ начало', () => 0]]);
+    TC.btnReset = () => { const b = S.ct.querySelector('.ptp'); b.textContent = '⏸ Пауза'; };
+    TC.set(0, calc().T);
+    let last = null;
+    loop(S, el => {
+      const dt = last === null ? 0 : el - last; last = el; const r = calc();
+      if (TC.max !== r.T) TC.set(Math.min(TC.t, r.T), r.T);
+      if (TC.playing) { const nt = TC.t + dt; if (nt >= r.T) { TC.set(r.T); TC.stop(); } else TC.set(nt); }
+      const t0 = TC.t;
       const W = cv.width, H = cv.height, pad = 40, X = Math.max(r.L, 10) * 1.1, Y = Math.max(r.H, 5) * 1.2, k = Math.min((W - pad - 20) / X, (H - 40) / Y);
       c.clearRect(0, 0, W, H); const x0 = pad, y0 = H - 30; axes(c, W, H, x0, y0, k, k, 'x, м', 'y, м');
       c.strokeStyle = '#E0693F'; c.lineWidth = 2; c.setLineDash([5, 5]); c.beginPath();
-      for (let t = 0; t <= r.T; t += r.T / 80) { const x = r.vx * t, y = P.h + r.vy * t - g * t * t / 2; c.lineTo(x0 + x * k, y0 - y * k); } c.stroke(); c.setLineDash([]);
-      const x = r.vx * t0, y = P.h + r.vy * t0 - g * t0 * t0 / 2; const px = x0 + x * k, py = y0 - y * k;
+      for (let t = 0; t <= r.T + 1e-9; t += r.T / 80) { const x = r.vx * t, y = P.h + r.vy * t - g * t * t / 2; c.lineTo(x0 + x * k, y0 - y * k); } c.stroke(); c.setLineDash([]);
+      // метка верхней точки
+      const tx = x0 + r.vx * r.tt * k, ty = y0 - r.H * k; if (r.tt > 0) { c.fillStyle = css('--mut'); c.beginPath(); c.arc(tx, ty, 4, 0, 7); c.fill(); }
+      const x = r.vx * t0, y = Math.max(0, P.h + r.vy * t0 - g * t0 * t0 / 2), vyn = r.vy - g * t0; const px = x0 + x * k, py = y0 - y * k;
       c.fillStyle = '#E0693F'; c.beginPath(); c.arc(px, py, 9, 0, 7); c.fill();
-      const vyn = r.vy - g * t0; c.strokeStyle = '#2F6FD0'; c.lineWidth = 3; c.beginPath(); c.moveTo(px, py); c.lineTo(px + r.vx * 3, py - vyn * 3); c.stroke();
-      c.font = '22px sans-serif'; c.fillStyle = css('--ink'); c.fillText('v = ' + f2(Math.hypot(r.vx, vyn), 1) + ' м/с, t = ' + f2(t0, 1) + ' с', px + 12, py - 12);
-      S.ro.innerHTML = `<b>t полёта</b> = ${f2(r.T)} с · <b>дальность L</b> = ${f2(r.L)} м · <b>макс. высота</b> = ${f2(r.H)} м<br><small>x = v₀cosα·t; y = h₀ + v₀sinα·t − gt²/2; g = 9,8 м/с². Дальность при h₀=0 максимальна при α = 45°.</small>`;
+      // вектор скорости и компоненты
+      const sc = 3.2; c.lineWidth = 3; c.strokeStyle = '#2F6FD0'; c.beginPath(); c.moveTo(px, py); c.lineTo(px + r.vx * sc, py - vyn * sc); c.stroke();
+      c.lineWidth = 2; c.strokeStyle = '#2E8B57'; c.beginPath(); c.moveTo(px, py); c.lineTo(px + r.vx * sc, py); c.stroke(); c.strokeStyle = '#C0392B'; c.beginPath(); c.moveTo(px + r.vx * sc, py); c.lineTo(px + r.vx * sc, py - vyn * sc); c.stroke();
+      c.setLineDash([3, 4]); c.strokeStyle = 'rgba(120,100,90,.5)'; c.beginPath(); c.moveTo(px, py); c.lineTo(px, y0); c.moveTo(px, py); c.lineTo(x0, py); c.stroke(); c.setLineDash([]);
+      const v = Math.hypot(r.vx, vyn), ang = Math.atan2(vyn, r.vx) * 180 / Math.PI;
+      S.ro.innerHTML = `<b>В момент t = ${f2(t0, 2)} с</b><br>x = ${f2(x)} м · y = ${f2(y)} м<br><span style="color:#2E8B57">vₓ = ${f2(r.vx)} м/с</span> · <span style="color:#C0392B">v<sub>y</sub> = ${f2(vyn)} м/с</span> · <span style="color:#2F6FD0"><b>v = ${f2(v)} м/с</b></span> · угол к горизонту ${f2(ang, 1)}°<br>На 1 кг: Eₖ = ${f2(v * v / 2, 1)} Дж, Eₚ = ${f2(g * y, 1)} Дж, сумма ${f2(v * v / 2 + g * y, 1)} Дж<hr><b>Весь полёт:</b> T = ${f2(r.T)} с · L = ${f2(r.L)} м · H = ${f2(r.H)} м<br><small>vₓ = v₀cosα (const), v<sub>y</sub> = v₀sinα − gt; в верхней точке v<sub>y</sub> = 0 при t = v₀sinα/g = ${f2(r.tt)} с. Энергия сохраняется.</small>`;
     });
   }
 
   // ---------- Колебания ----------
   function osc(root) {
-    const S = shell(root, { extra: `<select class="psel"><option value="s">Пружинный маятник</option><option value="p">Математический маятник</option></select>`, sliders: [{ k: 'A', l: 'Амплитуда', min: 1, max: 10, step: 1, v: 5, u: '' }, { k: 'p1', l: 'Масса m (пружина) / длина L×0,1 м (маятник)', min: 1, max: 20, step: 1, v: 5, u: '' }, { k: 'p2', l: 'Жёсткость k, Н/м (пружина)', min: 5, max: 100, step: 5, v: 20, u: '' }] });
-    const { ctx: c, cv, P } = S, sel = S.ct.querySelector('select'); let t = 0;
-    loop(S, () => {
-      t += 0.016; const spring = sel.value === 's', m = P.p1 * 0.1, k = P.p2, L = P.p1 * 0.1;
-      const T = spring ? 2 * Math.PI * Math.sqrt(m / k) : 2 * Math.PI * Math.sqrt(L / 9.8), w = 2 * Math.PI / T;
-      const W = cv.width, H = cv.height; c.clearRect(0, 0, W, H);
-      const x = Math.cos(w * t) * P.A / 10; // относительное
+    let TC;
+    const S = shell(root, { extra: `<select class="psel"><option value="s">Пружинный маятник</option><option value="p">Математический маятник</option></select>`, sliders: [{ k: 'A', l: 'Амплитуда (пружина — см; маятник — ×3,4°)', min: 1, max: 10, step: 1, v: 5, u: '' }, { k: 'p1', l: 'Масса m, ×0,1 кг (пружина) / длина L, ×0,1 м (маятник)', min: 1, max: 20, step: 1, v: 5, u: '' }, { k: 'p2', l: 'Жёсткость k, Н/м (пружина)', min: 5, max: 100, step: 5, v: 20, u: '' }] });
+    const { ctx: c, cv, P } = S, sel = S.ct.querySelector('select');
+    const par = () => { const spring = sel.value === 's', m = P.p1 * 0.1, k = P.p2, L = P.p1 * 0.1; const T = spring ? 2 * Math.PI * Math.sqrt(m / k) : 2 * Math.PI * Math.sqrt(L / 9.8); return { spring, m, k, L, T, w: 2 * Math.PI / T }; };
+    TC = timeCtl(S, [['⟲ t = 0 (макс. отклонение)', () => 0], ['T/4 (равновесие)', () => par().T / 4], ['T/2 (другой край)', () => par().T / 2], ['T (период)', () => par().T]]);
+    TC.set(0, par().T * 3);
+    let last = null;
+    loop(S, el => {
+      const dt = last === null ? 0 : el - last; last = el; const q = par(), { spring, m, k, L, T, w } = q;
+      if (Math.abs(TC.max - T * 3) > 1e-6) TC.set(Math.min(TC.t, T * 3), T * 3);
+      if (TC.playing) { let nt = TC.t + dt; if (nt > TC.max) nt -= TC.max; TC.set(nt); }
+      const t = TC.t, W = cv.width, H = cv.height; c.clearRect(0, 0, W, H);
+      const rel = Math.cos(w * t); // от −1 до 1
       c.strokeStyle = css('--ink'); c.fillStyle = '#E0693F'; c.lineWidth = 3;
-      if (spring) { const cx = 200 + x * 130; c.beginPath(); c.moveTo(20, 80); c.lineTo(20, 140); c.stroke(); c.beginPath(); c.moveTo(20, 110); for (let i = 0; i <= 24; i++) c.lineTo(20 + (cx - 40 - 20) * i / 24, 110 + (i % 2 ? 14 : -14) * (i > 0 && i < 24)); c.lineTo(cx - 25, 110); c.stroke(); c.fillRect(cx - 25, 85, 50, 50); }
-      else { const ang = Math.cos(w * t) * P.A * 0.06, px = 200, py = 20, len = 130, bx = px + Math.sin(ang) * len, by = py + Math.cos(ang) * len; c.beginPath(); c.moveTo(px, py); c.lineTo(bx, by); c.stroke(); c.beginPath(); c.arc(bx, by, 16, 0, 7); c.fill(); }
-      // график x(t)
-      const gx = 20, gy = 330, gw = W - 40; axes(c, W, H, gx, gy, 1, 1, 't', 'x'); c.strokeStyle = '#2F6FD0'; c.lineWidth = 2; c.beginPath();
-      for (let i = 0; i <= 200; i++) { const tt = t - 3 + i / 200 * 3; const xx = Math.cos(w * tt) * P.A / 10; c.lineTo(gx + i / 200 * gw, gy - 5 - (xx + 1) * 0 - xx * 70 - 0); } c.stroke();
-      S.ro.innerHTML = `<b>T</b> = ${f2(T)} с · <b>ν</b> = ${f2(1 / T)} Гц · <b>ω</b> = ${f2(w)} рад/с<br><small>${spring ? 'T = 2π√(m/k): растёт с массой, убывает с жёсткостью; не зависит от амплитуды.' : 'T = 2π√(L/g): не зависит от массы и амплитуды (малые углы).'}</small>`;
+      let x, v, a, info;
+      if (spring) {
+        const A = P.A / 100; x = A * rel; v = -A * w * Math.sin(w * t); a = -A * w * w * rel; const cx = 220 + rel * 130;
+        c.beginPath(); c.moveTo(20, 80); c.lineTo(20, 140); c.stroke(); c.beginPath(); c.moveTo(20, 110); for (let i = 0; i <= 24; i++) c.lineTo(20 + (cx - 45) * i / 24, 110 + (i % 2 ? 14 : -14) * (i > 0 && i < 24)); c.lineTo(cx - 25, 110); c.stroke(); c.fillRect(cx - 25, 85, 50, 50);
+        c.setLineDash([4, 4]); c.beginPath(); c.moveTo(220, 70); c.lineTo(220, 150); c.stroke(); c.setLineDash([]);
+        const Ek = m * v * v / 2, Ep = k * x * x / 2; info = `x = ${f2(x * 100)} см · v = ${f2(v * 100)} см/с · a = ${f2(a)} м/с²<br>Eₖ = ${f2(Ek * 1000, 1)} мДж · Eₚ = ${f2(Ep * 1000, 1)} мДж · E = ${f2((Ek + Ep) * 1000, 1)} мДж`;
+      } else {
+        const ph0 = P.A * 0.06, ph = ph0 * rel, om = -ph0 * w * Math.sin(w * t), px = 220, py = 20, len = 130, bx = px + Math.sin(ph) * len, by = py + Math.cos(ph) * len;
+        c.beginPath(); c.moveTo(px, py); c.lineTo(bx, by); c.stroke(); c.beginPath(); c.arc(bx, by, 16, 0, 7); c.fill(); c.setLineDash([4, 4]); c.beginPath(); c.moveTo(px, py); c.lineTo(px, py + len + 20); c.stroke(); c.setLineDash([]);
+        x = ph; v = L * om; a = -9.8 * Math.sin(ph); const Ek = (v * v) / 2, Ep = 9.8 * L * (1 - Math.cos(ph)); info = `φ = ${f2(ph * 180 / Math.PI, 1)}° · v = ${f2(v)} м/с<br>На 1 кг: Eₖ = ${f2(Ek, 2)} Дж, Eₚ = ${f2(Ep, 2)} Дж, сумма ${f2(Ek + Ep, 2)} Дж`;
+      }
+      // график x(t) на 3 периода + маркер
+      const gx = 20, gy = 340, gw = W - 40, ymid = gy - 50; c.strokeStyle = 'rgba(120,100,90,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(gx, ymid); c.lineTo(gx + gw, ymid); c.stroke();
+      c.strokeStyle = '#2F6FD0'; c.lineWidth = 2; c.beginPath(); for (let i = 0; i <= 240; i++) { const tt = i / 240 * T * 3; c.lineTo(gx + i / 240 * gw, ymid - Math.cos(w * tt) * 45); } c.stroke();
+      const mx = gx + t / (T * 3) * gw; c.strokeStyle = '#E0693F'; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(mx, ymid - 55); c.lineTo(mx, ymid + 55); c.stroke(); c.setLineDash([]); c.fillStyle = '#E0693F'; c.beginPath(); c.arc(mx, ymid - rel * 45, 7, 0, 7); c.fill();
+      c.fillStyle = css('--mut'); c.font = '20px sans-serif'; c.fillText('T', gx + gw / 3 - 6, gy + 18); c.fillText('2T', gx + gw * 2 / 3 - 12, gy + 18);
+      S.ro.innerHTML = `<b>В момент t = ${f2(t, 2)} с (${f2(t / T, 2)} периода)</b><br>${info}<hr><b>T</b> = ${f2(T)} с · <b>ν</b> = ${f2(1 / T)} Гц · <b>ω</b> = ${f2(w)} рад/с<br><small>${spring ? 'T = 2π√(m/k). В положении равновесия v максимальна, a = 0; на краях v = 0, a максимально. Eₖ + Eₚ = const.' : 'T = 2π√(L/g): не зависит от массы и амплитуды (малые углы).'}</small>`;
     });
   }
 
