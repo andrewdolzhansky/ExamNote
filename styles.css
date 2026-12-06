@@ -344,3 +344,8 @@ textarea.nt{width:100%;min-height:90px;border-radius:12px;border:1px solid var(-
 .srl{display:flex;gap:12px;margin:8px 0;flex-wrap:wrap}.srl select{padding:8px;border-radius:8px;font-size:1rem}
 .srul{margin:6px 0 0 16px;padding:0;font-size:.9rem;line-height:1.5}
 .eqr{padding:9px 12px;border-top:1px solid rgba(0,0,0,.07);font-size:.88rem}.eqr b{display:block}.eqa{display:block;color:var(--acc);font-weight:600;font-size:.82rem}
+/* physics sims */
+.psim{margin-top:4px}.pcv{width:100%;height:auto;border-radius:14px;background:var(--card);border:1px solid var(--line);touch-action:none}
+.pro{margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:.86rem}
+.pct{display:grid;gap:8px}.psl{display:grid;gap:2px;font-size:.84rem}.psl input{width:100%}
+.psel{padding:9px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:inherit;font-size:.9rem}
