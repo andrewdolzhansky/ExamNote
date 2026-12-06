@@ -41,9 +41,22 @@
       errLine = r.err ? r.err.line : 0; drawG();
       if (r.err) {
         const x = EXN.py.explain(r.err, src);
-        h += `<div class="pyerr"><b>Ошибка в строке ${x.line}</b><pre>${esc(x.line + ' │ ' + (x.code || ''))}</pre><div class="pyen">${esc(x.head)}</div><p>${esc(x.hint)}</p></div>`;
+        const fx = EXN.py.suggest(r.err, src), lines = src.split('\n');
+        const frag = (arr, a, b, marks, cls) => `<pre class="pyfr">${arr.slice(a, b + 1).map((t, i) => `<span class="fl${marks.has(a + i) ? ' ' + cls : ''}">${String(a + i + 1).padStart(3)} │ ${esc(t)}</span>`).join('')}</pre>`;
+        const rng = (s0, n) => { const m = new Set(); for (let i = 0; i < n; i++) m.add(s0 + i); return m; };
+        let fixH;
+        if (fx) {
+          const nl = EXN.py.applyFix(src, fx).split('\n'), a = Math.max(0, fx.start - 1), b1 = Math.min(lines.length - 1, fx.del ? fx.start + fx.del : fx.start), b2 = Math.min(nl.length - 1, fx.start + fx.ins.length);
+          fixH = `<div class="pyfx"><div class="pyfh">Было (неверная строка, строка выше и ниже):</div>${frag(lines, a, b1, rng(fx.start, fx.del), 'bad')}<div class="pyfh">Как должно быть:</div>${frag(nl, a, b2, rng(fx.start, fx.ins.length), 'good')}<p class="pyfw">${esc(fx.why)}${fx.at !== fx.start ? ' Ошибка проявилась в строке ' + (fx.at + 1) + ', а причина — в строке ' + (fx.start + 1) + '.' : ''}</p><button class="chip on" id="pyfix">✔ Применить исправление и запустить</button></div>`;
+        } else {
+          const a = Math.max(0, x.line - 2), b = Math.min(lines.length - 1, x.line);
+          fixH = `<div class="pyfx"><div class="pyfh">Проблемная строка и соседние:</div>${frag(lines, a, b, new Set([x.line - 1]), 'bad')}<p class="pyfw">Автоматический вариант исправления для этой ошибки не предложен — ориентируйтесь на пояснение выше.</p></div>`;
+        }
+        h += `<div class="pyerr"><b>Ошибка в строке ${x.line}</b><pre>${esc(x.line + ' │ ' + (x.code || ''))}</pre><div class="pyen">${esc(x.head)}</div><p>${esc(x.hint)}</p>${fixH}</div>`;
+        window.__pyfx = fx;
       } else h += `<div class="pyok">✓ Выполнено без ошибок (${ms} мс)</div>`;
       out.innerHTML = h;
+      const fb = out.querySelector('#pyfix'); if (fb) fb.onclick = () => { code.value = EXN.py.applyFix(code.value, window.__pyfx); errLine = 0; drawG(); el.querySelector('#pyrun').click(); };
     };
   }
 

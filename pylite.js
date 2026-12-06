@@ -670,5 +670,54 @@
     return { head: `${t}: ${m}`, line: e.line, code: L, hint: h };
   }
 
-  EXN.py = { run, explain };
+
+  /* ---------- автоисправление ---------- */
+  const BUILTIN_NAMES = ['print', 'input', 'len', 'range', 'int', 'float', 'str', 'list', 'sum', 'max', 'min', 'abs', 'sorted', 'round', 'bin', 'hex', 'oct', 'set', 'dict', 'tuple', 'enumerate', 'zip', 'map', 'filter', 'ord', 'chr', 'any', 'all', 'reversed', 'bool', 'True', 'False', 'None', 'math'];
+  function lev(a, b) { const d = []; for (let i = 0; i <= a.length; i++) { d[i] = [i]; } for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+  function suggest(e, src) {
+    const lines = src.split('\n'), L = e.line - 1, m = e.msg, t = e.type;
+    const ln = i => lines[i] === undefined ? '' : lines[i], indOf = s => /^[ \t]*/.exec(s)[0], blank = s => !s.trim() || /^\s*#/.test(s);
+    const prevNB = i => { for (let k = i - 1; k >= 0; k--) if (!blank(lines[k])) return k; return -1; };
+    const one = (i, text, why) => ({ start: i, del: 1, ins: [text], why, at: e.line - 1 });
+    const trimR = s => s.replace(/\s+$/, '');
+    const q = /'([^']*)'/.exec(m);
+    const wrapInput = text => { const re = /(?<!\bint\()(?<!\bfloat\()\binput\(/g; const mt = re.exec(text); if (!mt) return null; let d = 0, i = mt.index + mt[0].length - 1; for (; i < text.length; i++) { if (text[i] === '(') d++; else if (text[i] === ')') { d--; if (!d) break; } } if (d) return null; return text.slice(0, mt.index) + 'int(' + text.slice(mt.index, i + 1) + ')' + text.slice(i + 1); };
+    if (t === 'SyntaxError') {
+      if (/expected ':'/.test(m)) return one(L, trimR(ln(L)) + ':', 'Добавлено двоеточие в конце строки.');
+      if (/'==' or ':='/.test(m)) { const s = ln(L); for (let i = 0; i < s.length; i++) if (s[i] === '=' && !'=!<>'.includes(s[i - 1] || ' ') && s[i + 1] !== '=') return one(L, s.slice(0, i) + '==' + s.slice(i + 1), 'В условии «=» заменено на «==» (сравнение).'); }
+      if (/never closed/.test(m)) { const s = ln(L), st = []; let qq = null; for (const c of s) { if (qq) { if (c === qq) qq = null; continue; } if (c === '"' || c === "'") qq = c; else if ('([{'.includes(c)) st.push(c); else if (')]}'.includes(c)) st.pop(); } if (st.length) return one(L, trimR(ln(L)) + st.reverse().map(c => ({ '(': ')', '[': ']', '{': '}' }[c])).join(''), 'Закрыта открытая скобка.'); }
+      if (/unterminated string/.test(m)) { const s = ln(L); let qq = null; for (const c of s) { if (qq) { if (c === qq) qq = null; continue; } if (c === '"' || c === "'") qq = c; } if (qq) { const tm = /[)\]}]*\s*$/.exec(s); return one(L, s.slice(0, tm.index) + qq + s.slice(tm.index), 'Закрыта кавычка.'); } }
+      if (/invalid character/.test(m)) { const s = ln(L).replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/[—–−]/g, '-'); if (s !== ln(L)) return one(L, s, 'Типографские символы заменены на обычные.'); }
+    }
+    if (t === 'IndentationError') {
+      if (/expected an indented block/.test(m)) { let lastNB = -1; for (let k = lines.length - 1; k >= 0; k--) if (!blank(lines[k])) { lastNB = k; break; } const h = (L >= lastNB && /:\s*$/.test(ln(L))) ? L : prevNB(L > lines.length ? lines.length : L); const hi = indOf(ln(h)); if (h < 0) return null; if (h === L || blank(ln(L)) || L >= lines.length) return { start: h + 1, del: 0, ins: [hi + '    pass'], why: 'Блок не может быть пустым — добавлено pass (или впишите тело блока).', at: h }; return one(L, hi + '    ' + ln(L).trim(), 'Тело блока сдвинуто вправо на 4 пробела.'); }
+      if (/unexpected indent/.test(m)) { const h = prevNB(L); return one(L, (h >= 0 ? indOf(ln(h)) : '') + ln(L).trim(), 'Лишний отступ убран — строка выровнена по предыдущей.'); }
+      if (/unindent does not match/.test(m)) { const cur = indOf(ln(L)).length; let best = ''; for (let k = 0; k < L; k++) { if (blank(lines[k])) continue; const i = indOf(lines[k]); if (i.length < cur && i.length >= best.length) best = i; } return one(L, best + ln(L).trim(), 'Отступ выровнен по ближайшему внешнему блоку.'); }
+    }
+    if (t === 'NameError' && q) {
+      const name = q[1]; const def = new Set(BUILTIN_NAMES);
+      let mt; const re1 = /^[ \t]*([A-Za-z_Ѐ-ӿ]\w*)[ \t]*(?:[-+*\/%]|\/\/|\*\*)?=(?!=)/gm; while ((mt = re1.exec(src))) def.add(mt[1]);
+      const re2 = /\bfor\s+([\wЀ-ӿ, ]+?)\s+in\b/g; while ((mt = re2.exec(src))) mt[1].split(',').forEach(x => def.add(x.trim()));
+      const re3 = /\bdef\s+([\wЀ-ӿ]+)\s*\(([^)]*)\)/g; while ((mt = re3.exec(src))) { def.add(mt[1]); mt[2].split(',').forEach(x => def.add(x.split('=')[0].trim())); }
+      let best = null, bd = 99; def.forEach(c => { if (!c || c === name) return; const d = lev(name.toLowerCase(), c.toLowerCase()); if (d < bd && d <= (name.length <= 3 ? 1 : 2)) { bd = d; best = c; } });
+      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), re = new RegExp('(?<![\\w\\u0400-\\u04FF])' + esc + '(?![\\w\\u0400-\\u04FF])', 'g');
+      if (best) return one(L, ln(L).replace(re, best), 'Имя «' + name + '» заменено на похожее существующее «' + best + '».');
+      const pm = new RegExp('^(\\s*print\\(\\s*)' + esc + '(\\s*\\))').exec(ln(L)); if (pm) return one(L, ln(L).replace(new RegExp('print\\(\\s*' + esc + '\\s*\\)'), 'print("' + name + '")'), 'Текст нужно заключать в кавычки.');
+    }
+    if (t === 'IndexError') { for (let k = L; k >= 0; k--) { const r = /(range\(\s*(?:[^,()]*,\s*)?len\([^)]*\))\s*\+\s*1\s*\)/; if (r.test(lines[k])) return Object.assign(one(k, lines[k].replace(r, '$1)'), 'В range убрано «+ 1»: индексы заканчиваются на len(a) − 1.'), { at: L }); } }
+    if (t === 'TypeError' && /'str'/.test(m)) {
+      let w = wrapInput(ln(L)); if (w !== null) return one(L, w, 'Ввод преобразован в число: int(input()).');
+      const names = (ln(L).match(/[A-Za-z_Ѐ-ӿ]\w*/g) || []);
+      for (const n of names) for (let k = L - 1; k >= 0; k--) { if (new RegExp('^\\s*' + n + '\\s*=\\s*input\\(').test(lines[k])) { w = wrapInput(lines[k]); if (w !== null) return Object.assign(one(k, w, 'Значение переменной «' + n + '» получено из input() как строка — преобразовано в число: int(input()).'), { at: L }); } }
+    }
+    if (t === 'ValueError' && /invalid literal for int/.test(m) && /'[^']*\.[^']*'/.test(m) && /int\(/.test(ln(L))) return one(L, ln(L).replace(/int\(/, 'float('), 'Строка содержит дробное число — использован float().');
+    if (t === 'ZeroDivisionError' && !/:\s*$/.test(ln(L)) && !blank(ln(L))) {
+      const s = ln(L); let d = /(?:\/\/|\/|%)\s*([A-Za-z_Ѐ-ӿ]\w*)/.exec(s); let dv = d && d[1]; if (!dv) { d = /(?:\/\/|\/|%)\s*\(([^()]*)\)/.exec(s); dv = d && '(' + d[1] + ')'; }
+      if (dv) { const ind = indOf(s); return { start: L, del: 1, ins: [ind + 'if ' + dv + ' != 0:', ind + '    ' + s.trim(), ind + 'else:', ind + '    print("Делить на ноль нельзя")'], why: 'Добавлена проверка делителя перед делением.', at: L }; }
+    }
+    return null;
+  }
+  function applyFix(src, f) { const l = src.split('\n'); l.splice(f.start, f.del, ...f.ins); return l.join('\n'); }
+
+  EXN.py = { run, explain, suggest, applyFix };
 })();
