@@ -34,9 +34,9 @@
       const n = norm(cross(sub(r[1], r[0]), sub(r[2], r[0])));
       return { p, r, z: z / r.length, b: 0.55 + 0.45 * Math.abs(dot(n, L)) };
     }).sort((a, b) => b.z - a.z);
-    ctx.lineJoin = 'round';
+    ctx.lineJoin = 'round'; sc._hit = [];
     faces.forEach(o => {
-      const { p } = o; ctx.beginPath();
+      const { p } = o; ctx.beginPath(); if (p.id) { o.s = o.r.map(proj); sc._hit.push(o); }
       o.r.forEach((q, i) => { const s = proj(q); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
       ctx.closePath();
       ctx.fillStyle = `rgba(${Math.round(p.col[0] * o.b)},${Math.round(p.col[1] * o.b)},${Math.round(p.col[2] * o.b)},${p.a})`; ctx.fill();
@@ -328,14 +328,22 @@
       const b = e.target.closest('[data-m]'); if (!b) return;
       if (b.dataset.m === 'spin') { spin = !spin; b.classList.toggle('on', spin); } else { Object.assign(cam, cam0); dirty = true; }
     });
-    const ptrs = new Map(); let pinch = null;
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: cam.zoom }; } });
+    const ptrs = new Map(); let pinch = null, moved = 0;
+    const inPoly = (g, x, y) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) { const a = g[i], b = g[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+    cv.addEventListener('pointerdown', e => { moved = 0; cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: cam.zoom }; } });
     cv.addEventListener('pointermove', e => {
       if (!ptrs.has(e.pointerId)) return; const p = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      if (ptrs.size === 1) { cam.yaw -= (e.clientX - p[0]) * 0.011; cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch - (e.clientY - p[1]) * 0.011)); dirty = true; }
+      if (ptrs.size === 1) { moved += Math.abs(e.clientX - p[0]) + Math.abs(e.clientY - p[1]); cam.yaw -= (e.clientX - p[0]) * 0.011; cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch - (e.clientY - p[1]) * 0.011)); dirty = true; }
       else if (pinch) { const [a, b] = [...ptrs.values()]; cam.zoom = Math.max(0.3, Math.min(2.6, pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d)); dirty = true; }
     });
-    const end = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; };
+    const end = e => {
+      const was = ptrs.size; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
+      if (was === 1 && moved < 8 && M.pick && sc._hit) {
+        const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let hit = null;
+        for (let i = sc._hit.length - 1; i >= 0; i--) { const o = sc._hit[i]; if (inPoly(o.s, x, y)) { hit = o.p.id; break; } }
+        P.sel = hit === P.sel ? null : hit; upd();
+      }
+    };
     cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = Math.max(0.3, Math.min(2.6, cam.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); dirty = true; }, { passive: false });
     window.addEventListener('resize', resize);

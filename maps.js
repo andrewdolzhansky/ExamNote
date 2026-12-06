@@ -102,9 +102,15 @@
       const t = T(), dk = dark();
       const water = dk ? '#1F2D36' : '#D6E6EE', land = dk ? '#3A342B' : '#F2E7D3', coast = dk ? '#6B5F4E' : '#B79F7C', ink = dk ? '#F1E5D8' : '#33261E', halo = dk ? 'rgba(25,20,16,.9)' : 'rgba(255,251,244,.92)';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = water; ctx.fillRect(0, 0, W, H);
-      poly(t, EUR, land, coast); ISLES.forEach(p => poly(t, p, land, coast));
-      [MED, BLACK, AZOV, CASPIAN, BALTIC, WHITE].forEach(p => poly(t, p, water, coast));
-      poly(t, AFR, land, coast); ISLES.slice(2).forEach(p => poly(t, p, land, coast));
+      const WP = S.world && EXN.world && EXN.world.P;
+      if (WP) {
+        [WP.ANT, WP.EA, WP.NA, WP.SA, WP.AU].forEach(p => poly(t, p, land, coast)); WP.ISL.forEach(p => poly(t, p, land, coast));
+        [WP.MED, WP.BLACK, WP.AZOV, WP.CASP, WP.BALT, WP.WHITE].forEach(p => poly(t, p, water, coast)); poly(t, WP.AF, land, coast); WP.ISL.slice(10, 14).forEach(p => poly(t, p, land, coast));
+      } else {
+        poly(t, EUR, land, coast); ISLES.forEach(p => poly(t, p, land, coast));
+        [MED, BLACK, AZOV, CASPIAN, BALTIC, WHITE].forEach(p => poly(t, p, water, coast));
+        poly(t, AFR, land, coast); ISLES.slice(2).forEach(p => poly(t, p, land, coast));
+      }
       ctx.strokeStyle = dk ? '#4C7A92' : '#8EB6CC'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
       RIVERS.forEach(r => { ctx.beginPath(); r.forEach((p, i) => { const x = t.X(p[0]), y = t.Y(p[1]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke(); });
       SEAS.forEach(s => { if (s[1] < lon0 - 3 || s[1] > lon1 + 3 || s[2] < lat0 - 2 || s[2] > lat1 + 2) return; text(t.X(s[1]), t.Y(s[2]), s[0], dk ? '#7FA6BB' : '#5D8AA3', 10.5, false, 'rgba(0,0,0,0)'); });
