@@ -107,7 +107,7 @@
     { y: '1922', t: 'Окончание', d: 'Владивосток занят (октябрь 1922), интервенты ушли. Образование СССР (30 декабря 1922). Итог: победа красных, потери 8–10 млн чел., военный коммунизм.', a: [], m: [M([131.9, 43.1], 'Владивосток', 'cap')] }
   ] };
 
-  EXN.maps.ORDER.splice(2, 0, 'slavs');
-  EXN.maps.ORDER.push('empire', 'siberia', 'razin', 'pugachev', 'poland', 'sevenyears', 'turkey', 'suvorov', 'expansion', 'japan', 'ww1', 'civil');
+  EXN.maps.ORDER.length = 0;
+  EXN.maps.ORDER.push('slavs', 'oleg', 'kievrus', 'empire', 'mongol', 'nevsky', 'gather', 'ivan4', 'siberia', 'smuta', 'poland', 'razin', 'northwar', 'sevenyears', 'turkey', 'pugachev', 'suvorov', 'war1812', 'crimea', 'expansion', 'japan', 'ww1', 'civil', 'ww2a', 'ww2b');
   Object.assign(EXN.maps.SHORT, { slavs: 'Расселение славян', empire: 'Завоевания Чингисхана', siberia: 'Освоение Сибири', razin: 'Восстание Разина', pugachev: 'Восстание Пугачёва', poland: 'Война 1654–67', sevenyears: 'Семилетняя война', turkey: 'Турецкие войны Екатерины II', suvorov: 'Походы Суворова 1799', expansion: 'Расширение России', japan: 'Русско-японская война', ww1: 'Первая мировая: Восточный фронт', civil: 'Гражданская война' });
 })();
