@@ -20,21 +20,25 @@
     el.innerHTML = `<div class="ipy">
       <div class="ipr"><select class="psel" id="pyex">${EX.map((e, i) => `<option value="${i}">${esc(e[0])}</option>`).join('')}</select>
       <button class="chip on" id="pyrun">▶ Запустить</button></div>
-      <textarea id="pycode" class="pycode" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+      <div class="pyed"><pre class="pyg" id="pyg">1</pre><textarea id="pycode" class="pycode" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></div>
       <div class="pyq"><span>Ввод (по строке на каждый input()):</span><textarea id="pyin" class="pyin" spellcheck="false" rows="2"></textarea></div>
       <div class="pyout" id="pyout"><small>Нажмите «Запустить» — здесь появится вывод программы. При ошибке покажу строку и объясню, в чём дело.</small></div>
       <div class="pynote">Поддерживается: переменные, int/float/str/list/tuple/dict/set, if/for/while, def и lambda, срезы, f-строки, генераторы списков, try/except, модули math, itertools, functools.lru_cache, random.</div></div>`;
     const code = el.querySelector('#pycode'), inp = el.querySelector('#pyin'), out = el.querySelector('#pyout');
-    const load = i => { code.value = EX[i][1]; inp.value = EX[i][2]; out.innerHTML = ''; };
+    const gut = el.querySelector('#pyg'); let errLine = 0;
+    const drawG = () => { const n = code.value.split('\n').length; let h = ''; for (let i = 1; i <= n; i++) h += (i === errLine ? '<b class="ge">' + i + '</b>' : i) + '\n'; gut.innerHTML = h; gut.scrollTop = code.scrollTop; };
+    code.addEventListener('input', () => { errLine = 0; drawG(); }); code.addEventListener('scroll', () => { gut.scrollTop = code.scrollTop; });
+    const load = i => { code.value = EX[i][1]; inp.value = EX[i][2]; out.innerHTML = ''; errLine = 0; drawG(); };
     load(0);
     el.querySelector('#pyex').onchange = e => load(+e.target.value);
     code.addEventListener('keydown', e => {
-      if (e.key === 'Tab') { e.preventDefault(); const s = code.selectionStart; code.value = code.value.slice(0, s) + '    ' + code.value.slice(code.selectionEnd); code.selectionStart = code.selectionEnd = s + 4; }
-      else if (e.key === 'Enter') { const s = code.selectionStart, ls = code.value.lastIndexOf('\n', s - 1) + 1, line = code.value.slice(ls, s); let ind = /^ */.exec(line)[0]; if (/:\s*$/.test(line)) ind += '    '; if (ind) { e.preventDefault(); code.value = code.value.slice(0, s) + '\n' + ind + code.value.slice(code.selectionEnd); code.selectionStart = code.selectionEnd = s + 1 + ind.length; } }
+      if (e.key === 'Tab') { e.preventDefault(); const s = code.selectionStart; code.value = code.value.slice(0, s) + '    ' + code.value.slice(code.selectionEnd); code.selectionStart = code.selectionEnd = s + 4; drawG(); }
+      else if (e.key === 'Enter') { const s = code.selectionStart, ls = code.value.lastIndexOf('\n', s - 1) + 1, line = code.value.slice(ls, s); let ind = /^ */.exec(line)[0]; if (/:\s*$/.test(line)) ind += '    '; if (ind) { e.preventDefault(); code.value = code.value.slice(0, s) + '\n' + ind + code.value.slice(code.selectionEnd); code.selectionStart = code.selectionEnd = s + 1 + ind.length; drawG(); } }
     });
     el.querySelector('#pyrun').onclick = () => {
       const src = code.value; const t0 = performance.now(); const r = EXN.py.run(src, inp.value); const ms = Math.round(performance.now() - t0);
       let h = r.out ? `<pre class="pyo">${esc(r.out)}</pre>` : '';
+      errLine = r.err ? r.err.line : 0; drawG();
       if (r.err) {
         const x = EXN.py.explain(r.err, src);
         h += `<div class="pyerr"><b>Ошибка в строке ${x.line}</b><pre>${esc(x.line + ' │ ' + (x.code || ''))}</pre><div class="pyen">${esc(x.head)}</div><p>${esc(x.hint)}</p></div>`;
@@ -101,18 +105,20 @@
     const ops = ['¬', '∧', '∨', '→', '≡', '⊕', '(', ')'];
     el.innerHTML = `<div class="itt"><div class="psl"><span>Выражение (переменные — буквы: x, y, z, w…):</span><input id="te" class="nin" value="(x ∧ ¬y) ∨ (y ≡ z)" autocapitalize="off" spellcheck="false"></div>
       <div class="chips">${ops.map(o => `<button class="chip" data-o="${o}">${o}</button>`).join('')}<button class="chip" data-o="x">x</button><button class="chip" data-o="y">y</button><button class="chip" data-o="z">z</button><button class="chip" data-o="w">w</button></div>
-      <small>Можно писать и словами/знаками: not, and, or, -&gt;, ==, xor, !, &amp;, |, ^. Приоритет: ¬, ∧, ⊕, ∨, →, ≡.</small><div id="tres"></div></div>`;
+      <div class="tfl"><span>Показать строки:</span><button class="chip on" data-f="all">Все</button><button class="chip" data-f="1">Только F = 1</button><button class="chip" data-f="0">Только F = 0</button></div><small>Можно писать и словами/знаками: not, and, or, -&gt;, ==, xor, !, &amp;, |, ^. Приоритет: ¬, ∧, ⊕, ∨, →, ≡.</small><div id="tres"></div></div>`;
     const inp = el.querySelector('#te'), res = el.querySelector('#tres');
+    let flt = 'all';
     function go() {
       try {
         const { f, vars } = ttParse(inp.value); if (!vars.length) throw new Error('В выражении нет переменных'); if (vars.length > 6) throw new Error('Слишком много переменных (максимум 6)');
         const n = vars.length, rows = []; let ones = 0;
         for (let i = 0; i < (1 << n); i++) { const e = {}; vars.forEach((v, j) => e[v] = (i >> (n - 1 - j)) & 1); const r = f(e); ones += r; rows.push([vars.map(v => e[v]), r]); }
         const taut = ones === rows.length ? 'тождественно истинно (тавтология)' : ones === 0 ? 'тождественно ложно (противоречие)' : 'выполнимо';
-        res.innerHTML = `<table class="ttb"><thead><tr>${vars.map(v => `<th>${esc(v)}</th>`).join('')}<th>F</th></tr></thead><tbody>${rows.map(r => `<tr class="${r[1] ? 'one' : ''}">${r[0].map(x => `<td>${x}</td>`).join('')}<td><b>${r[1]}</b></td></tr>`).join('')}</tbody></table>
-          <div class="pyok">Единиц в столбце F: ${ones} из ${rows.length} — выражение ${taut}.</div>`;
+        res.innerHTML = `<table class="ttb"><thead><tr>${vars.map(v => `<th>${esc(v)}</th>`).join('')}<th>F</th></tr></thead><tbody>${rows.filter(r => flt === 'all' || String(r[1]) === flt).map(r => `<tr class="${r[1] ? 'one' : ''}">${r[0].map(x => `<td>${x}</td>`).join('')}<td><b>${r[1]}</b></td></tr>`).join('')}</tbody></table>
+          <div class="pyok">Единиц в столбце F: ${ones}, нулей: ${rows.length - ones} (всего строк ${rows.length}) — выражение ${taut}.${flt !== 'all' ? ' Показаны строки с F = ' + flt + '.' : ''}</div>`;
       } catch (e) { res.innerHTML = `<div class="pyerr"><b>Не удалось разобрать выражение</b><p>${esc(e.message)}</p></div>`; }
     }
+    el.querySelectorAll('.tfl .chip').forEach(b => b.onclick = () => { flt = b.dataset.f; el.querySelectorAll('.tfl .chip').forEach(x => x.classList.toggle('on', x === b)); go(); });
     inp.oninput = go; el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const s = inp.selectionStart || inp.value.length; inp.value = inp.value.slice(0, s) + b.dataset.o + inp.value.slice(inp.selectionEnd || s); inp.focus(); go(); });
     go();
   }
