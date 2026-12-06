@@ -373,3 +373,7 @@ textarea.nt{width:100%;min-height:90px;border-radius:12px;border:1px solid var(-
 /* literature */
 .ltl{display:grid;gap:6px;margin-top:10px}.lti{display:flex;gap:12px;padding:8px 10px;border-radius:12px;background:var(--card);border:1px solid var(--line);align-items:center}
 .lty{min-width:48px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}.lti small{color:var(--mut)}
+/* social studies tables */
+.sotw{overflow-x:auto;margin-top:10px;border-radius:12px;border:1px solid var(--line)}.sotb{border-collapse:collapse;min-width:100%;font-size:.84rem}
+.sotb th,.sotb td{padding:8px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:top;min-width:120px}
+.sotb thead th{background:var(--soft);position:sticky;top:0}.sotb tbody th{background:var(--card);font-weight:700;position:sticky;left:0}
