@@ -68,7 +68,7 @@
   /* ---------- состояние ---------- */
   const KEY = 'examnote.v3';
   const DEF = {
-    theme: 'warm', fs: 17, favs: [], status: {}, notes: {}, defShort: false, last: '', quiz: {}
+    theme: 'warm', fs: 17, favs: [], status: {}, notes: {}, defShort: false, last: '', quiz: {}, plan: { dates: {} }, tstat: {}, act: {}, wrong: {}, today: null
   };
   const st = JSON.parse(JSON.stringify(DEF));
   try {
@@ -180,6 +180,7 @@
     return `<div class="fade">
       <section class="hero"><div><h2>Подготовка к ЕГЭ</h2><p>${EXN.subjects.length} предметов · ${idx.length} тем · ${idx.reduce((n, o) => n + o.qs.length, 0)} вопросов</p></div>
         <div class="ring" style="--p:${all.p}"><span>${all.p}%</span></div></section>
+      ${homeTiles()}
       ${last ? `<a class="cont" href="#/t/${last.s.id}/${last.t.id}"><div style="flex:1"><small>Продолжить</small><b>${esc(last.t.title)}</b></div><i>›</i></a>` : ''}
       ${rev.length ? `<a class="cont" href="#/fav"><div style="flex:1"><small>На повторение</small><b>${rev.length} ${rev.length === 1 ? 'тема' : 'тем'} ждут повторения</b></div><i>›</i></a>` : ''}
       <div class="grid">${EXN.subjects.map(s => {
@@ -352,8 +353,10 @@
   function vTests(sid, mode) {
     if (!sid) {
       return `<div class="fade"><div class="pagehead"><span class="ic">📝</span><div><h2>Тесты</h2><small>выберите предмет, затем тему или подтему</small></div></div>
+        <div class="tbtn"><a class="tb pri" href="#/err">🔁 Работа над ошибками (${errList('all').length})</a></div>
         <div class="grid">${EXN.subjects.map(s => `<a class="card" style="--h:${s.hue}" href="#/tests/${s.id}"><span class="ic">${s.icon}</span><b>${esc(s.name)}</b><small>${qCount(s._all)} вопросов · ${s._all.length} тем</small></a>`).join('')}</div></div>`;
     }
+    if (sid === 'all' && mode === 'run') return vTestRun({ id: 'all' });
     const s = subjById(sid); if (!s) return vTests();
     if (mode === 'run') return vTestRun(s);
     return `<div class="fade"><div class="pagehead"><span class="ic">${s.icon}</span><div style="flex:1"><h2>Тесты: ${esc(s.name)}</h2><small>${qCount(s._all)} вопросов</small></div></div>
@@ -363,6 +366,7 @@
         ${sec._all.filter(o => o.qs.length).map(o => { const q = st.quiz[o.key]; return `<div class="row"><span class="stt s-none"></span><a href="#" data-act="tstart" data-s="${s.id}" data-sc="t:${o.t.id}">${esc(o.t.title)}<small>${o.qs.length} вопр.${q ? ' · лучший ' + q.s + '/' + q.n : ''}</small></a></div>` + o.subs.filter(u => u.qs.length).map(u => `<div class="row subrow"><span class="stt s-none"></span><a href="#" data-act="tstart" data-s="${s.id}" data-sc="u:${o.t.id}#${u.id}">↳ ${esc(u.title)}<small>${u.qs.length} вопр.</small></a></div>`).join(''); }).join('')}</div>`).join('')}</div>`;
   }
   function startTest(sid, sc) {
+    if (sc === 'err') { const qs0 = shuffle(errList(sid).map(x => ({ o: x.o, b: x.b }))).slice(0, 20); if (!qs0.length) { toast('Ошибок нет — отлично!'); return; } TS = { sid, sc, qs: qs0, i: 0, ans: [], pick: null }; go('#/tests/' + sid + '/run'); return; }
     const s = subjById(sid); let pool;
     if (sc === 'all') pool = s._all;
     else if (sc.startsWith('sec:')) pool = (s.sections.find(x => x.id === sc.slice(4)) || { _all: [] })._all;
@@ -399,6 +403,109 @@
       if (!best || sc >= best.s) { st.quiz[o.key] = { s: sc, n }; save(); }
     }
   }
+
+  /* ---------- план до ЕГЭ, ошибки, статистика ---------- */
+  const pad2 = n => String(n).padStart(2, '0');
+  const dstr = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  const todayS = () => dstr(new Date());
+  const dayNum = x => { const [y, m, d] = x.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000); };
+  const daysTo = x => dayNum(x) - dayNum(todayS());
+  const plural = (n, a, b, c) => { const m = n % 100, k = n % 10; return (m > 10 && m < 20) ? c : k === 1 ? a : (k > 1 && k < 5) ? b : c; };
+  const bumpAct = k => { const d = todayS(); const a = st.act[d] || (st.act[d] = { n: 0, r: 0, s: 0 }); a[k] = (a[k] || 0) + 1; };
+  const qid = (o, b) => o.key + '#' + o.qs.indexOf(b);
+  function logAns(o, b, ok) {
+    const ts = st.tstat[o.key] || (st.tstat[o.key] = { n: 0, r: 0 }); ts.n++; if (ok) ts.r++;
+    bumpAct('n'); if (ok) bumpAct('r');
+    const id = qid(o, b);
+    if (ok) delete st.wrong[id]; else { const w = st.wrong[id] || { c: 0 }; w.c++; w.t = Date.now(); st.wrong[id] = w; }
+    save();
+  }
+  function errList(sid) {
+    const r = [];
+    Object.keys(st.wrong).forEach(id => {
+      const [k, i] = id.split('#'), o = byKey[k]; if (!o) return; const b = o.qs[Number(i)]; if (!b) return;
+      if (sid && sid !== 'all' && o.s.id !== sid) return;
+      r.push({ id, o, b, c: st.wrong[id].c, t: st.wrong[id].t });
+    });
+    return r.sort((a, b) => b.t - a.t);
+  }
+  const actOn = d => { const a = st.act[d]; return a && ((a.n || 0) + (a.s || 0)) > 0; };
+  function streak() { const d = new Date(); let n = 0; if (!actOn(dstr(d))) d.setDate(d.getDate() - 1); while (actOn(dstr(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
+  function accTotal() { let n = 0, r = 0; Object.values(st.tstat).forEach(x => { n += x.n; r += x.r; }); return { n, r, p: n ? Math.round(r / n * 100) : 0 }; }
+
+  function planInfo(s) {
+    const dt = st.plan.dates[s.id]; if (!dt) return null;
+    const days = daysTo(dt), rem = s._all.filter(o => stOf(o.key) !== 'done');
+    const reserve = days >= 14 ? 4 : days >= 7 ? 2 : 0, studyDays = days > reserve ? days - reserve : Math.max(1, days);
+    const per = days > 0 && rem.length ? Math.ceil(rem.length / studyDays) : 0;
+    return { s, dt, days, rem, reserve, studyDays, per, final: days > 0 && reserve > 0 && days <= reserve };
+  }
+  const planSubjects = () => EXN.subjects.map(planInfo).filter(x => x && x.days >= 0);
+  function ensureToday() {
+    const sig = JSON.stringify(st.plan.dates), t = todayS();
+    if (st.today && st.today.d === t && st.today.sig === sig) return st.today;
+    const items = [], infos = planSubjects().filter(x => x.days > 0);
+    infos.forEach(x => x.rem.slice(0, x.per).forEach(o => items.push({ k: o.key, kind: 'new' })));
+    const ids = new Set(infos.map(x => x.s.id));
+    idx.filter(o => ids.has(o.s.id) && stOf(o.key) === 'review').slice(0, 3).forEach(o => items.push({ k: o.key, kind: 'rev' }));
+    st.today = { d: t, sig, items }; save(); return st.today;
+  }
+  function homeTiles() {
+    const inf = planSubjects().filter(x => x.days > 0).sort((a, b) => a.days - b.days)[0];
+    const err = errList('all').length, acc = accTotal(), sk = streak();
+    return `<div class="mtiles">
+      <a class="mt" href="#/plan"><b>📅</b><span>План до ЕГЭ</span><small>${inf ? esc(inf.s.name) + ': ' + inf.days + ' ' + plural(inf.days, 'день', 'дня', 'дней') : 'задать даты экзаменов'}</small></a>
+      <a class="mt" href="#/err"><b>🔁</b><span>Ошибки</span><small>${err ? err + ' ' + plural(err, 'вопрос', 'вопроса', 'вопросов') : 'пока нет'}</small></a>
+      <a class="mt" href="#/stats"><b>📈</b><span>Статистика</span><small>${acc.n ? 'точность ' + acc.p + '%' : 'пока пусто'}${sk > 1 ? ' · 🔥' + sk : ''}</small></a></div>`;
+  }
+  function vPlan() {
+    const infos = planSubjects(), any = infos.length;
+    const dates = `<div class="sec">Даты экзаменов</div><div class="list">${EXN.subjects.map(s => { const dt = st.plan.dates[s.id], dd = dt ? daysTo(dt) : null; return `<div class="row prow"><span class="pic">${s.icon}</span><div style="flex:1"><b>${esc(s.name)}</b><small>${dt ? (dd > 0 ? 'через ' + dd + ' ' + plural(dd, 'день', 'дня', 'дней') : dd === 0 ? 'экзамен сегодня' : 'дата прошла') : 'не готовлюсь / дата не выбрана'}</small></div><input class="pdate" type="date" data-plan="${s.id}" value="${dt || ''}" aria-label="Дата экзамена: ${esc(s.name)}">${dt ? `<button class="st" data-act="plandel" data-s="${s.id}" aria-label="Убрать">✕</button>` : ''}</div>`; }).join('')}</div>`;
+    let today = '';
+    if (any) {
+      const T = ensureToday(), done = T.items.filter(i => stOf(i.k) === 'done').length;
+      const sums = infos.map(x => x.days === 0 ? `<div class="psum"><b>${esc(x.s.name)}</b>: экзамен сегодня — удачи!</div>` : `<div class="psum"><b>${esc(x.s.name)}</b>: ${x.final ? 'финальное повторение · ' : ''}осталось ${x.rem.length} ${plural(x.rem.length, 'тема', 'темы', 'тем')}, ${x.days} ${plural(x.days, 'день', 'дня', 'дней')} → ${x.per ? 'по ' + x.per + ' в день' : 'всё изучено — повторяйте и решайте тесты'}${x.per > 4 ? '<span class="pwarn"> · много в день: отметьте уже знакомые темы «Изучено» или сдвиньте дату</span>' : ''}</div>`).join('');
+      today = `<div class="sec">Сегодня · ${done} из ${T.items.length}</div>
+        ${T.items.length ? `<i class="bar big"><u style="width:${Math.round(done / T.items.length * 100)}%"></u></i><div class="list">${T.items.map(i => { const o = byKey[i.k]; if (!o) return ''; const dn = stOf(i.k) === 'done'; return `<div class="row"><button class="stt s-${dn ? 'done' : 'none'}" data-act="pdone" data-k="${i.k}" aria-label="Отметить изученной">${dn ? '✓' : ''}</button><a href="#/t/${o.s.id}/${o.t.id}?f=plan">${esc(o.t.title)}<small>${esc(o.s.name)} · ${i.kind === 'new' ? 'новая тема' : 'повторить'}</small></a></div>`; }).join('')}</div>` : '<p class="about">На сегодня тем нет: всё изучено или экзамены уже прошли.</p>'}
+        <div class="tbtn"><button class="tb" data-act="plangen">Пересобрать план на сегодня</button></div>
+        <div class="sec">Расчёт по предметам</div>${sums}`;
+    }
+    const ne = errList('all').length;
+    return `<div class="fade"><div class="pagehead"><span class="ic">📅</span><div><h2>План до ЕГЭ</h2><small>укажите даты экзаменов — получите план на каждый день</small></div></div>
+      ${any ? '' : '<p class="about">Выберите дату экзамена хотя бы по одному предмету. Приложение разделит ещё не изученные темы по дням, оставит запас на повторение и покажет задачи на сегодня.</p>'}
+      ${today}${dates}
+      ${ne ? `<div class="tbtn"><a class="tb" href="#/err">🔁 Работа над ошибками (${ne})</a></div>` : ''}
+      <p class="note">Темы, которые вы отметили «Изучено», в план не попадают. Даты и расписание сверяйте с официальным расписанием ЕГЭ.</p></div>`;
+  }
+  function vErr() {
+    const all = errList('all');
+    const head = `<div class="pagehead"><span class="ic">🔁</span><div><h2>Работа над ошибками</h2><small>вопросы, на которые вы отвечали неверно</small></div></div>`;
+    if (!all.length) return `<div class="fade">${head}<p class="about">Пока ошибок нет. Если вы ошибётесь в тесте, вопрос появится здесь, а после верного ответа исчезнет из списка.</p></div>`;
+    const by = {}; all.forEach(x => (by[x.o.s.id] = by[x.o.s.id] || []).push(x));
+    return `<div class="fade">${head}<div class="tbtn"><button class="tb pri" data-act="tstart" data-s="all" data-sc="err">Повторить все ошибки (${Math.min(all.length, 20)} из ${all.length})</button></div>
+      ${EXN.subjects.filter(s => by[s.id]).map(s => `<div class="sec">${s.icon} ${esc(s.name)} · ${by[s.id].length}</div><div class="tbtn"><button class="tb" data-act="tstart" data-s="${s.id}" data-sc="err">Повторить: ${esc(s.name)}</button></div>
+        ${by[s.id].slice(0, 12).map(x => `<div class="qq"><small class="qth">${esc(x.o.t.title)} · ошибок: ${x.c}</small><div class="qt">${fmt(x.b.q)}</div><div class="qe g"><b>Верно:</b> ${fmt(x.b.o[x.b.a])}</div><div class="qe">${fmt(x.b.why)}</div>
+        <div class="fsr"><a class="tb" href="#/t/${x.o.s.id}/${x.o.t.id}?f=err">Открыть тему</a><button class="tb" data-act="errdel" data-id="${esc(x.id)}">Убрать</button></div></div>`).join('')}${by[s.id].length > 12 ? `<p class="about">…и ещё ${by[s.id].length - 12}. Они появятся в тесте на повторение.</p>` : ''}`).join('')}</div>`;
+  }
+  function vStats() {
+    const all = progress(idx), acc = accTotal(), sk = streak();
+    const days = []; for (let i = 13; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const k = dstr(d), a = st.act[k] || {}; days.push({ k, d: d.getDate(), v: (a.n || 0) + (a.s || 0), n: a.n || 0, s: a.s || 0 }); }
+    const mx = Math.max(5, ...days.map(x => x.v)), week = days.slice(7).reduce((n, x) => n + x.v, 0);
+    const bySub = {}; Object.keys(st.tstat).forEach(k => { const o = byKey[k]; if (!o) return; const b = bySub[o.s.id] || (bySub[o.s.id] = { n: 0, r: 0 }); b.n += st.tstat[k].n; b.r += st.tstat[k].r; });
+    const weak = Object.keys(st.tstat).map(k => ({ k, o: byKey[k], n: st.tstat[k].n, r: st.tstat[k].r })).filter(x => x.o && x.n >= 3 && x.r / x.n < 0.8).sort((a, b) => a.r / a.n - b.r / b.n).slice(0, 8);
+    const ne = errList('all').length;
+    return `<div class="fade"><div class="pagehead"><span class="ic">📈</span><div><h2>Статистика</h2><small>ваш прогресс на этом устройстве</small></div></div>
+      <div class="sgrid"><div class="sc"><b>${all.p}%</b><small>тем изучено (${all.d} из ${all.n})</small></div><div class="sc"><b>${acc.n ? acc.p + '%' : '—'}</b><small>верных ответов (${acc.r} из ${acc.n})</small></div><div class="sc"><b>${sk}</b><small>${plural(sk, 'день', 'дня', 'дней')} подряд</small></div><div class="sc"><b>${week}</b><small>действий за 7 дней</small></div></div>
+      <div class="sec">Активность за 14 дней</div><div class="sbars">${days.map((x, i) => `<div class="sb${i === 13 ? ' now' : ''}" title="${x.k}: ответов ${x.n}, тем отмечено ${x.s}"><u style="height:${Math.round(x.v / mx * 100)}%"></u><span>${x.d}</span></div>`).join('')}</div><small class="about">Действие — ответ на вопрос или отметка темы «Изучено».</small>
+      <div class="sec">По предметам</div><div class="list">${EXN.subjects.map(s => { const pr = progress(s._all), b = bySub[s.id], ap = b ? Math.round(b.r / b.n * 100) : null; return `<a class="row srow" href="#/s/${s.id}"><span class="pic">${s.icon}</span><div style="flex:1"><b>${esc(s.name)}</b><small>изучено ${pr.d} из ${pr.n}${pr.r ? ' · повторить ' + pr.r : ''}${b ? ' · ответов ' + b.n + ', верно ' + ap + '%' : ' · тестов не было'}</small><i class="bar"><u style="width:${pr.p}%"></u></i></div></a>`; }).join('')}</div>
+      <div class="sec">Слабые темы</div>${weak.length ? `<div class="list">${weak.map(x => `<div class="row"><span class="stt s-none"></span><a href="#/t/${x.o.s.id}/${x.o.t.id}?f=stats">${esc(x.o.t.title)}<small>${esc(x.o.s.name)} · верно ${Math.round(x.r / x.n * 100)}% (${x.r} из ${x.n})</small></a></div>`).join('')}</div>` : '<p class="about">Слабых тем пока не видно: нужно хотя бы 3 ответа по теме и точность ниже 80%.</p>'}
+      ${ne ? `<div class="tbtn"><a class="tb pri" href="#/err">🔁 Работа над ошибками (${ne})</a></div>` : ''}</div>`;
+  }
+  document.addEventListener('change', e => {
+    const t = e.target; if (!t || !t.dataset || !t.dataset.plan) return;
+    if (t.value) st.plan.dates[t.dataset.plan] = t.value; else delete st.plan.dates[t.dataset.plan];
+    st.today = null; save(); render(true);
+  });
 
   /* ---------- фотографии к заметкам (IndexedDB) ---------- */
   const IDB = {
@@ -495,6 +602,9 @@
     else if (r === 'o' && s) { title = 'Обществознание: таблицы'; back = '#/s/' + s.id; html = '<div class="fade"><div class="pagehead"><span class="ic">⚖️</span><div><h2>Обществознание</h2><small>сравнительные таблицы и тренажёр на классификацию понятий</small></div></div><div id="oview"></div></div>'; }
     else if (r === 'w' && s) { title = p[2] === 'phys' ? 'Физическая карта' : 'Политическая карта'; back = '#/s/' + s.id; html = `<div class="fade"><div class="pagehead"><span class="ic">${p[2] === 'phys' ? '⛰' : '🌍'}</span><div><h2>${title}</h2><small>${p[2] === 'phys' ? 'горы, реки, моря, озёра: нажмите или найдите' : 'страны и города: нажмите или найдите'}</small></div></div><div id="wview"></div></div>`; }
     else if (r === 'g' && s) { title = 'Графики'; back = '#/s/' + s.id; html = '<div id="gview"></div>'; }
+    else if (r === 'plan') { title = 'План до ЕГЭ'; back = '#/'; html = vPlan(); }
+    else if (r === 'err') { title = 'Работа над ошибками'; back = '#/'; html = vErr(); }
+    else if (r === 'stats') { title = 'Статистика'; back = '#/'; html = vStats(); }
     else if (r === 'tests') { tab = 'tests'; title = 'Тесты'; back = p[1] ? (p[2] === 'run' ? '#/tests/' + p[1] : '#/tests') : ''; html = vTests(p[1], p[2]); }
     else if (r === 'set') { tab = 'set'; title = 'Настройки'; html = vSet(); }
     else if (r === 's' && s) { title = s.name; back = '#/'; html = vSubject(s, p[2]); }
@@ -502,7 +612,7 @@
     else if (r === 't' && s && byKey[p[1] + '/' + p[2]]) {
       const o = byKey[p[1] + '/' + p[2]];
       title = s.name; tab = from === 'search' ? 'search' : from === 'fav' ? 'fav' : from === 'tests' ? 'tests' : 'subj';
-      back = from === 'search' || from === 'fav' || from === 'tests' ? '#/' + from : from.startsWith('c-') ? '#/c/' + from.slice(2) : `#/s/${s.id}/${o.sec.id}`;
+      back = from === 'search' || from === 'fav' || from === 'tests' || from === 'plan' || from === 'err' || from === 'stats' ? '#/' + from : from.startsWith('c-') ? '#/c/' + from.slice(2) : `#/s/${s.id}/${o.sec.id}`;
       html = vTopic(o, from);
     } else { html = vHome(); }
     if (r !== 't') { curKey = ''; if (r !== 'search') hlTerms = null; }
@@ -544,7 +654,7 @@
     if (a === 'sscope') { searchSubj = d.s; render(true); return; }
     if (a === 'tstart') { startTest(d.s, d.sc); return; }
     if (a === 'tback') { go('#/tests/' + d.s); return; }
-    if (a === 'tans') { if (TS && TS.pick == null) { TS.pick = Number(d.o); TS.ans[TS.i] = TS.pick; render(true); } return; }
+    if (a === 'tans') { if (TS && TS.pick == null) { TS.pick = Number(d.o); TS.ans[TS.i] = TS.pick; const q0 = TS.qs[TS.i]; logAns(q0.o, q0.b, TS.pick === q0.b.a); render(true); } return; }
     if (a === 'tnext') { TS.i++; TS.pick = null; if (TS.i >= TS.qs.length) finishTest(); render(false); return; }
     if (a === 'phdel') { if (confirm('Удалить фото?')) IDB.del(Number(d.id)).then(() => loadPhotos()); return; }
     if (a === 'phview') {
@@ -557,8 +667,12 @@
     if (a === 'cmode') { cheatMode = d.m; render(true); return; }
     if (a === 'short') { shortMode = !shortMode; render(true); return; }
     if (a === 'fav') { toggle(st.favs, d.k); save(); toast(st.favs.includes(d.k) ? 'Добавлено в избранное' : 'Убрано из избранного'); render(true); return; }
-    if (a === 'status') { if (d.v) st.status[d.k] = d.v; else delete st.status[d.k]; save(); render(true); return; }
-    if (a === 'cycle') { const n = { '': 'review', review: 'done', done: '' }[stOf(d.k)]; if (n) st.status[d.k] = n; else delete st.status[d.k]; save(); toast(STL[n]); render(true); return; }
+    if (a === 'status') { if (d.v) st.status[d.k] = d.v; else delete st.status[d.k]; if (d.v === 'done') bumpAct('s'); save(); render(true); return; }
+    if (a === 'pdone') { if (stOf(d.k) === 'done') delete st.status[d.k]; else { st.status[d.k] = 'done'; bumpAct('s'); } save(); render(true); return; }
+    if (a === 'plandel') { delete st.plan.dates[d.s]; st.today = null; save(); render(true); return; }
+    if (a === 'plangen') { st.today = null; save(); toast('План на сегодня пересобран'); render(true); return; }
+    if (a === 'errdel') { delete st.wrong[d.id]; save(); render(true); return; }
+    if (a === 'cycle') { const n = { '': 'review', review: 'done', done: '' }[stOf(d.k)]; if (n) st.status[d.k] = n; else delete st.status[d.k]; if (n === 'done') bumpAct('s'); save(); toast(STL[n]); render(true); return; }
     if (a === 'copyall') {
       const o = byKey[curKey]; if (!o) return;
       const lines = [o.t.title];
@@ -570,18 +684,18 @@
     if (a === 'fs') { st.fs = Math.max(14, Math.min(24, st.fs + Number(d.v))); save(); applyTheme(); render(true); return; }
     if (a === 'defshort') { st.defShort = !st.defShort; save(); render(true); return; }
     if (a === 'install') { if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(true); }); } return; }
-    if (a === 'export') { copy(JSON.stringify({ favs: st.favs, status: st.status, notes: st.notes, quiz: st.quiz })); return; }
+    if (a === 'export') { copy(JSON.stringify({ favs: st.favs, status: st.status, notes: st.notes, quiz: st.quiz, plan: st.plan, tstat: st.tstat, act: st.act, wrong: st.wrong })); return; }
     if (a === 'import') {
       const t = prompt('Вставьте резервную копию, скопированную ранее:');
       if (!t) return;
       try {
         const o = JSON.parse(t);
-        ['favs', 'status', 'notes', 'quiz'].forEach(k => { if (o[k]) st[k] = o[k]; });
+        ['favs', 'status', 'notes', 'quiz', 'plan', 'tstat', 'act', 'wrong'].forEach(k => { if (o[k]) st[k] = o[k]; });
         save(); toast('Прогресс восстановлен'); render(true);
       } catch (err) { toast('Не удалось прочитать копию'); }
       return;
     }
-    if (a === 'reset') { if (confirm('Сбросить статусы тем и результаты тестов?')) { st.status = {}; st.quiz = {}; save(); render(true); } }
+    if (a === 'reset') { if (confirm('Сбросить статусы тем, результаты тестов, статистику и список ошибок?')) { st.status = {}; st.quiz = {}; st.tstat = {}; st.act = {}; st.wrong = {}; st.today = null; save(); render(true); } }
   });
   view.addEventListener('change', e => {
     if (!e.target.classList.contains('phin')) return;
