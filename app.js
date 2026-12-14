@@ -159,7 +159,7 @@
       case 'x': return `<div class="box steps"><b>Разбор: ${fmt(b.x)}</b><ol>${b.steps.map(s => `<li>${fmt(s)}</li>`).join('')}</ol></div>`;
       case 'l': return `<ul>${b.x.map(i => `<li>${fmt(i)}</li>`).join('')}</ul>`;
       case 'f': return `<div class="fm"><div class="fx"><span class="ft">${fmt(b.x)}</span>${b.c ? `<small>${fmt(b.c)}</small>` : ''}</div><button class="cp" data-act="copy" data-t="${esc(toPlain(b.x))}" aria-label="Копировать формулу">⧉</button></div>`;
-      case 'c': return `<div class="code"><button class="cp" data-act="copy" data-t="${esc(b.x)}" aria-label="Копировать код">⧉</button><pre><code>${esc(b.x)}</code></pre></div>`;
+      case 'c': { const cx = b.x.replace(/^\s*#\s*noexec[^\n]*\n?/, ''); return `<div class="code"><button class="cp" data-act="copy" data-t="${esc(cx)}" aria-label="Копировать код">⧉</button><pre><code>${esc(cx)}</code></pre></div>`; }
     }
     return '';
   }
