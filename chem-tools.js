@@ -156,7 +156,7 @@ Og|Оганесон|294|—|—`.split('\n').map(l => l.split('|'));
   const PER = z => z <= 2 ? 1 : z <= 10 ? 2 : z <= 18 ? 3 : z <= 36 ? 4 : z <= 54 ? 5 : z <= 86 ? 6 : 7;
 
   function pt(el) {
-    el.innerHTML = `<p class="eth">Нажмите на элемент — откроется карточка. Цвет — класс элемента.</p><div class="ptg"></div><div class="ptl"></div><div class="etd ptd"><div class="eth">Выберите элемент.</div></div>`;
+    el.innerHTML = `<p class="eth">Нажмите на элемент — откроется карточка. Цвет — класс элемента.</p><div class="ptw"><div class="ptg"></div></div><div class="ptl"></div><div class="etd ptd"><div class="eth">Выберите элемент.</div></div>`;
     const g = el.querySelector('.ptg');
     let h = '';
     E.forEach((e, i) => { const z = i + 1, p = pos(z), k = catOf(z); h += `<button class="pte" data-z="${z}" style="grid-row:${p[0]};grid-column:${p[1]};background:${CAT[k][1]}"><i>${z}</i><b>${e[0]}</b></button>`; });

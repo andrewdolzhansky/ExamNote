@@ -674,7 +674,7 @@
   /* ---------- автоисправление ---------- */
   const BUILTIN_NAMES = ['print', 'input', 'len', 'range', 'int', 'float', 'str', 'list', 'sum', 'max', 'min', 'abs', 'sorted', 'round', 'bin', 'hex', 'oct', 'set', 'dict', 'tuple', 'enumerate', 'zip', 'map', 'filter', 'ord', 'chr', 'any', 'all', 'reversed', 'bool', 'True', 'False', 'None', 'math'];
   function lev(a, b) { const d = []; for (let i = 0; i <= a.length; i++) { d[i] = [i]; } for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
-  function suggest(e, src) {
+  function suggest0(e, src) {
     const lines = src.split('\n'), L = e.line - 1, m = e.msg, t = e.type;
     const ln = i => lines[i] === undefined ? '' : lines[i], indOf = s => /^[ \t]*/.exec(s)[0], blank = s => !s.trim() || /^\s*#/.test(s);
     const prevNB = i => { for (let k = i - 1; k >= 0; k--) if (!blank(lines[k])) return k; return -1; };
@@ -685,7 +685,7 @@
     if (t === 'SyntaxError') {
       if (/expected ':'/.test(m)) return one(L, trimR(ln(L)) + ':', 'Добавлено двоеточие в конце строки.');
       if (/'==' or ':='/.test(m)) { const s = ln(L); for (let i = 0; i < s.length; i++) if (s[i] === '=' && !'=!<>'.includes(s[i - 1] || ' ') && s[i + 1] !== '=') return one(L, s.slice(0, i) + '==' + s.slice(i + 1), 'В условии «=» заменено на «==» (сравнение).'); }
-      if (/never closed/.test(m)) { const s = ln(L), st = []; let qq = null; for (const c of s) { if (qq) { if (c === qq) qq = null; continue; } if (c === '"' || c === "'") qq = c; else if ('([{'.includes(c)) st.push(c); else if (')]}'.includes(c)) st.pop(); } if (st.length) return one(L, trimR(ln(L)) + st.reverse().map(c => ({ '(': ')', '[': ']', '{': '}' }[c])).join(''), 'Закрыта открытая скобка.'); }
+      if (/never closed/.test(m)) { const s = ln(L), st = []; let qq = null; for (const c of s) { if (qq) { if (c === qq) qq = null; continue; } if (c === '"' || c === "'") qq = c; else if ('([{'.includes(c)) st.push(c); else if (')]}'.includes(c)) st.pop(); } if (st.length) { const cl = st.reverse().map(c => ({ '(': ')', '[': ']', '{': '}' }[c])).join(''), tr = trimR(ln(L)); return one(L, /:$/.test(tr) ? tr.slice(0, -1) + cl + ':' : tr + cl, 'Закрыта открытая скобка.'); } }
       if (/unterminated string/.test(m)) { const s = ln(L); let qq = null; for (const c of s) { if (qq) { if (c === qq) qq = null; continue; } if (c === '"' || c === "'") qq = c; } if (qq) { const tm = /[)\]}]*\s*$/.exec(s); return one(L, s.slice(0, tm.index) + qq + s.slice(tm.index), 'Закрыта кавычка.'); } }
       if (/invalid character/.test(m)) { const s = ln(L).replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/[—–−]/g, '-'); if (s !== ln(L)) return one(L, s, 'Типографские символы заменены на обычные.'); }
     }
@@ -716,6 +716,16 @@
       if (dv) { const ind = indOf(s); return { start: L, del: 1, ins: [ind + 'if ' + dv + ' != 0:', ind + '    ' + s.trim(), ind + 'else:', ind + '    print("Делить на ноль нельзя")'], why: 'Добавлена проверка делителя перед делением.', at: L }; }
     }
     return null;
+  }
+  function suggest(e, src) {
+    let f = null; try { f = suggest0(e, src); } catch (x) { f = null; }
+    if (!f) return null;
+    try {
+      const r = run(applyFix(src, f), '');
+      if (r.err && r.err.type === e.type && (/Syntax|Indent/.test(e.type) || r.err.line === e.line || r.err.msg === e.msg)) return null;
+      if (r.err && /Syntax|Indent/.test(r.err.type)) return null;
+    } catch (x) { return null; }
+    return f;
   }
   function applyFix(src, f) { const l = src.split('\n'); l.splice(f.start, f.del, ...f.ins); return l.join('\n'); }
 

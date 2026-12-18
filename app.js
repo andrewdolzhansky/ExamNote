@@ -6,6 +6,7 @@
   /* ---------- форматирование формул ---------- */
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const RE = [
+    [/\^\{frac\{([^{}]*)\}\{([^{}]*)\}\}/g, '<sup class="sf">$1⁄$2</sup>'],
     [/root\{([^{}]*)\}\{([^{}]*)\}/g, '<span class="rt"><sup>$1</sup>√<span class="ov">$2</span></span>'],
     [/frac\{([^{}]*)\}\{([^{}]*)\}/g, '<span class="fr"><span>$1</span><span>$2</span></span>'],
     [/sqrt\{([^{}]*)\}/g, '<span class="rt">√<span class="ov">$1</span></span>'],
